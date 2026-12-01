@@ -145,9 +145,22 @@ SERVICES = {
     "trip": {
         "title": {"ar": "رحلات خيل", "en": "Horse trips"},
         "details": {
-            "ar": "🏜️ رحلات خيل في مصر\n\nقولّنا اليوم وعدد الأفراد، وهنبعتلك تفاصيل الرحلة والسعر.",
-            "en": "🏜️ Horse trips in Egypt\n\nTell us the day and number of riders, and we'll send you the trip details and price.",
+            "ar": (
+                "🏜️ رحلات خيل في مصر\n\n"
+                "📍 جوه الأهرامات\n"
+                "📍 الفيوم\n"
+                "📍 راس سدر\n\n"
+                "وإحنا بنظبط الرحلة معاك على حسب اللي يناسبك"
+            ),
+            "en": (
+                "🏜️ Horse trips in Egypt\n\n"
+                "📍 Inside the Pyramids area\n"
+                "📍 Fayoum\n"
+                "📍 Ras Sudr\n\n"
+                "We arrange each trip with you to suit you"
+            ),
         },
+        "more_info": True,
     },
 }
 
