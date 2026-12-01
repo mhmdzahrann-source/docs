@@ -78,6 +78,7 @@ class Result:
 # packages   optional choices asked right after "احجز" (id, label)
 # weekday    optional: only this weekday can be booked (0 = Monday … 5 = Saturday)
 # time       optional fixed start time; the time question is then skipped
+# more_info  optional: add "want to know more? call us on <contact number>"
 
 SERVICES = {
     "beginner": {
@@ -128,9 +129,18 @@ SERVICES = {
     "ride": {
         "title": {"ar": "ركوب خيل", "en": "Horse riding"},
         "details": {
-            "ar": "🐎 ركوب خيل حر\n\nقولّنا اليوم والوقت وعدد الأفراد، وهنأكدلك المتاح والسعر.",
-            "en": "🐎 Free horse riding\n\nTell us the day, time and number of riders, and we'll confirm availability and price.",
+            "ar": (
+                "🐎 ركوب خيل حر\n\n"
+                "💰 بيبدأ من ٥٠٠ جنيه، وفيه ٨٠٠ و ١٥٠٠ جنيه\n"
+                "على حسب الوقت والحصان"
+            ),
+            "en": (
+                "🐎 Free horse riding\n\n"
+                "💰 From 500 EGP, with 800 and 1500 EGP options\n"
+                "depending on the time and the horse"
+            ),
         },
+        "more_info": True,
     },
     "trip": {
         "title": {"ar": "رحلات خيل", "en": "Horse trips"},
@@ -209,6 +219,7 @@ T = {
         "ar": "تمام، طلبك وصلنا ✅\nهنراجع المواعيد ونبعتلك التأكيد قريب.",
         "en": "Done, we've got your request ✅\nWe'll check availability and send you a confirmation soon.",
     },
+    "more_info": {"ar": "عايز تعرف أكتر؟ كلّمنا على {phone} 📞", "en": "Want to know more? Call us on {phone} 📞"},
     "call_us": {"ar": "ولو محتاج أي حاجة كلّمنا على {phone} 📞", "en": "If you need anything, call us on {phone} 📞"},
     "cancelled": {"ar": "تمام، لغينا الطلب. إحنا موجودين في أي وقت 🐎", "en": "Okay, cancelled. We're here whenever you need us 🐎"},
     "info": {
@@ -459,10 +470,13 @@ def _level_question(lang: str) -> Reply:
     )
 
 
-def _service_details(service: str, lang: str) -> list[Reply]:
+def _service_details(service: str, lang: str, settings: BotSettings) -> list[Reply]:
     # Two short messages instead of one wall of text: the details, then the question.
+    details = SERVICES[service]["details"][lang]
+    if SERVICES[service].get("more_info") and settings.contact_phone:
+        details += "\n\n" + t("more_info", lang, phone=format_phone(settings.contact_phone))
     return [
-        Reply(SERVICES[service]["details"][lang]),
+        Reply(details),
         Reply(t("book_question", lang), [(BTN_BOOK, t("btn_book", lang)), (BTN_MENU, t("btn_menu", lang))]),
     ]
 
@@ -569,7 +583,7 @@ def handle_message(
         if service == BTN_TRAINING:
             return result("training_level", _level_question(lang))
         data["service"] = service
-        return result("service_info", *_service_details(service, lang))
+        return result("service_info", *_service_details(service, lang, settings))
 
     def handoff() -> Result:
         data.clear()
@@ -612,7 +626,7 @@ def handle_message(
         other = _pick_service(norm, button)
         if other:
             return start_service(other)
-        return result("service_info", *_service_details(data["service"], lang)[1:])
+        return result("service_info", *_service_details(data["service"], lang, settings)[1:])
 
     if state == "ask_package":
         packages = SERVICES[data["service"]]["packages"]
