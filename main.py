@@ -101,6 +101,8 @@ def _seed_whatsapp_config_from_env():
                     access_token=access_token,
                     phone_number_id=phone_number_id,
                     business_name=os.getenv("BUSINESS_NAME") or "Khayal",
+                    business_name_ar=os.getenv("BUSINESS_NAME_AR") or "خيال",
+                    contact_phone="".join(ch for ch in os.getenv("CONTACT_PHONE", "") if ch.isdigit()),
                     owner_phone="".join(ch for ch in os.getenv("OWNER_WHATSAPP_NUMBER", "") if ch.isdigit()),
                 )
             )

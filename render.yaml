@@ -23,8 +23,12 @@ services:
         sync: false
       - key: BUSINESS_NAME
         value: Khayal
+      - key: BUSINESS_NAME_AR
+        value: خيال
+      - key: CONTACT_PHONE
+        value: "201001692749"
       - key: BUSINESS_TIMEZONE
-        value: Asia/Riyadh
+        value: Africa/Cairo
       - key: DATABASE_URL
         value: sqlite:////app/data/app.db
     disk:

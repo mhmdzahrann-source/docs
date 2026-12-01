@@ -11,6 +11,7 @@ import booking
 import whatsapp
 from database import get_db
 from models import Reservation, WhatsAppConfig, WhatsAppConversation
+from routes.whatsapp_webhook import bot_settings
 
 logger = logging.getLogger("whatsapp_api")
 
@@ -37,6 +38,8 @@ class WhatsAppConfigIn(BaseModel):
     access_token: str = ""  # blank = keep the saved token
     phone_number_id: str = ""
     business_name: str = ""
+    business_name_ar: str = ""
+    contact_phone: str = ""
     owner_phone: str = ""
     opening_hours: str = ""
     location: str = ""
@@ -48,6 +51,8 @@ class WhatsAppConfigOut(BaseModel):
     access_token_set: bool
     phone_number_id: str = ""
     business_name: str = ""
+    business_name_ar: str = ""
+    contact_phone: str = ""
     owner_phone: str = ""
     opening_hours: str = ""
     location: str = ""
@@ -62,6 +67,8 @@ def _config_out(config: WhatsAppConfig | None) -> WhatsAppConfigOut:
         access_token_set=bool(config.access_token),
         phone_number_id=config.phone_number_id or "",
         business_name=config.business_name or "",
+        business_name_ar=config.business_name_ar or "",
+        contact_phone=config.contact_phone or "",
         owner_phone=config.owner_phone or "",
         opening_hours=config.opening_hours or "",
         location=config.location or "",
@@ -85,6 +92,8 @@ def save_config(payload: WhatsAppConfigIn, db: Session = Depends(get_db)):
         config.access_token = payload.access_token.strip()
     config.phone_number_id = payload.phone_number_id.strip()
     config.business_name = payload.business_name.strip()
+    config.business_name_ar = payload.business_name_ar.strip()
+    config.contact_phone = _digits(payload.contact_phone)
     config.owner_phone = _digits(payload.owner_phone)
     config.opening_hours = payload.opening_hours.strip()
     config.location = payload.location.strip()
@@ -101,6 +110,9 @@ def save_config(payload: WhatsAppConfigIn, db: Session = Depends(get_db)):
 class ReservationOut(BaseModel):
     id: int
     wa_id: str
+    service: str | None = None
+    package: str | None = None
+    service_label: str = ""
     customer_name: str
     date: str
     time: str
@@ -128,7 +140,14 @@ def list_reservations(status: str | None = None, db: Session = Depends(get_db)):
     query = db.query(Reservation)
     if status:
         query = query.filter(Reservation.status == status)
-    return query.order_by(Reservation.date.asc(), Reservation.time.asc()).all()
+    return [_reservation_out(r) for r in query.order_by(Reservation.date.asc(), Reservation.time.asc()).all()]
+
+
+def _reservation_out(reservation: Reservation) -> ReservationOut:
+    out = ReservationOut.model_validate(reservation)
+    if reservation.service in booking.SERVICES:
+        out.service_label = booking.service_label(reservation.service, reservation.package, "en")
+    return out
 
 
 @router.post("/reservations/{reservation_id}/status", response_model=StatusOut)
@@ -147,8 +166,15 @@ def set_reservation_status(reservation_id: int, payload: StatusIn, db: Session =
     config = db.query(WhatsAppConfig).first()
     text = booking.status_message(
         payload.status,
-        {"date": reservation.date, "time": reservation.time, "guests": reservation.guests, "lang": reservation.lang},
-        (config.business_name if config else None) or "Khayal",
+        {
+            "service": reservation.service,
+            "package": reservation.package,
+            "date": reservation.date,
+            "time": reservation.time,
+            "people": reservation.guests,
+            "lang": reservation.lang,
+        },
+        bot_settings(config) if config else booking.BotSettings(),
     )
     if text and config and config.access_token and config.phone_number_id:
         try:
@@ -158,7 +184,7 @@ def set_reservation_status(reservation_id: int, payload: StatusIn, db: Session =
             logger.warning("Could not notify customer for reservation %s: %s", reservation.id, exc)
             error = str(exc)
 
-    return StatusOut(reservation=reservation, customer_notified=notified, notify_error=error)
+    return StatusOut(reservation=_reservation_out(reservation), customer_notified=notified, notify_error=error)
 
 
 # ---------- Chats waiting for staff ----------

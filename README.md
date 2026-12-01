@@ -1,7 +1,7 @@
 # Instagram Comment-to-DM Automation + WhatsApp Reservation Bot
 
-> **New:** a 24/7 WhatsApp auto-reply bot that takes table reservations in
-> Arabic and English — see [WhatsApp reservation bot](#whatsapp-reservation-bot).
+> **New:** a 24/7 WhatsApp auto-reply bot for Khayal that explains training,
+> riding and trips and takes bookings in Egyptian Arabic and English — see [WhatsApp reservation bot](#whatsapp-reservation-bot).
 
 A self-hosted, ManyChat-style automation tool for Instagram: when someone
 comments a trigger keyword on one of your posts, this app automatically
@@ -217,8 +217,10 @@ DATABASE_URL=sqlite:///./app.db
 WHATSAPP_ACCESS_TOKEN=
 WHATSAPP_PHONE_NUMBER_ID=
 BUSINESS_NAME=Khayal
-OWNER_WHATSAPP_NUMBER=
-BUSINESS_TIMEZONE=Asia/Riyadh
+BUSINESS_NAME_AR=خيال
+CONTACT_PHONE=201001692749
+OWNER_WHATSAPP_NUMBER=201001692749
+BUSINESS_TIMEZONE=Africa/Cairo
 ```
 
 `INSTAGRAM_ACCESS_TOKEN` and `INSTAGRAM_BUSINESS_ACCOUNT_ID` are optional
@@ -252,36 +254,48 @@ Two practical implications:
 ## WhatsApp reservation bot
 
 Answers every message to your WhatsApp Business number automatically, day
-and night, and takes table bookings:
+and night, and takes bookings for Khayal's training, horse riding and trips.
+The conversation is kept calm: short messages, one question at a time,
+tappable buttons, and a service's details only once the customer asks for it.
 
 ```
-Customer: مرحبا
-Bot:      أهلاً وسهلاً في Khayal 🌙  [حجز طاولة] [المواعيد والموقع] [التحدث مع موظف]
-Customer: (taps حجز طاولة)
-Bot:      على أي اسم الحجز؟            → محمد
-Bot:      أي يوم؟ [اليوم] [بكرة]       → بكرة / الجمعة / 15/11
-Bot:      كم الساعة؟                   → 9 م / 21:00
-Bot:      كم عدد الأشخاص؟              → ٤
-Bot:      تأكيد الحجز 📋 …              [تأكيد ✅] [تعديل ✏️] [إلغاء]
-Bot:      تم استلام طلب الحجز ✅ سنرسل لك تأكيداً قريباً
+Customer: السلام عليكم
+Bot:      أهلاً بيك في خيال 🐎 تحب تعرف عن إيه؟   [تمرين وكورسات] [ركوب خيل] [رحلات]
+Customer: (taps تمرين وكورسات)
+Bot:      حلو 🐎 إنت مستواك إيه؟                  [مبتدئ] [القدرة والتحمل] [القائمة]
+Customer: (taps مبتدئ)
+Bot:      🌱 مستوى «Zero to Hero» … الأسعار
+Bot:      تحب نحجزلك؟                              [احجز] [القائمة]
+Bot:      تحب أنهي باقة؟                           [الأهرامات ٤ سيشن] [مدينتي ٨ سيشن]
+Bot:      الحجز يبقى باسم مين؟ → يوم إيه؟ → الساعة كام؟ → كام فرد؟
+Bot:      خلّيني أراجع معاك 📋 …                    [تأكيد ✅] [تعديل ✏️] [إلغاء]
+Bot:      تمام، طلبك وصلنا ✅ … كلّمنا على +20 100 169 2749 📞
 You:      (phone alert) 🔔 New booking request #12 … → Confirm in dashboard
-Bot:      تم تأكيد حجزك في Khayal ✅
+Bot:      حجزك اتأكد ✅ … مستنيينك في خيال!
 ```
 
-- **Arabic + English**, picked automatically from the customer's message.
+- **Services and prices** live in `SERVICES` at the top of `booking.py`
+  (beginner "Zero to Hero", endurance, free riding, trips). Endurance is
+  Saturdays at 8 AM only, so the bot offers the next Saturday and skips the
+  time question.
+- **Egyptian Arabic + English**, picked from the customer's message.
   Understands Arabic-Indic digits (٤), "بكرة"/"tomorrow", weekday names,
-  dates like `15/11`, and times like `9 م`, `9pm`, `21:00`.
+  dates like `15/12`, and times like `٤ العصر`, `10 الصبح`, `16:00`.
+- **Calm pacing:** when the bot sends more than one message, it waits
+  1.5 seconds between them so they arrive like someone typing.
 - **You stay in control:** bookings arrive as *pending*. Confirm or decline
   them at **Dashboard → Reservations**, and the customer gets a WhatsApp
   message either way.
+- **Contact number:** the number in Settings (default `CONTACT_PHONE`,
+  +20 100 169 2749) is added to the booking, confirmation and
+  "talk to staff" messages.
 - **Owner alerts:** every new booking is sent to your own WhatsApp number.
-- **Hours & location:** answered instantly from what you enter in Settings.
-- **Talk to staff:** the bot pauses for that customer (up to 12 hours) and
-  the chat appears under *Chats waiting for staff*, where you can reply from
-  the dashboard and hand it back to the bot.
-- Type **menu / القائمة** to restart or **cancel / إلغاء** to stop a booking
-  at any time. Validation rejects past dates/times, dates more than 60 days
-  out, and parties above your max size (those are pointed to staff).
+- **Talk to staff:** typing «موظف» / "staff" pauses the bot for that
+  customer (up to 12 hours) and the chat appears under *Chats waiting for
+  staff*, where you can reply from the dashboard and hand it back to the bot.
+- Type «القائمة» / "menu" to restart or «إلغاء» / "cancel" to stop a
+  booking at any time. Validation rejects past dates/times, dates more than
+  60 days out, and groups above your max size (those are pointed to staff).
 - Meta's retried webhook deliveries are de-duplicated, so nobody is ever
   booked twice.
 
@@ -337,9 +351,10 @@ Bot:      تم تأكيد حجزك في Khayal ✅
 
 ### Bot settings via environment
 
-`WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `BUSINESS_NAME` and
-`OWNER_WHATSAPP_NUMBER` seed the settings on first boot (the dashboard is
-authoritative afterwards). `BUSINESS_TIMEZONE` (default `Asia/Riyadh`)
+`WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `BUSINESS_NAME`,
+`BUSINESS_NAME_AR`, `CONTACT_PHONE` and `OWNER_WHATSAPP_NUMBER` seed the
+settings on first boot (the dashboard is authoritative afterwards).
+`BUSINESS_TIMEZONE` (default `Africa/Cairo`)
 decides what "today"/"tomorrow" mean and which times have already passed.
 
 ## Deployment

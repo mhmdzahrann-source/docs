@@ -36,7 +36,7 @@
 </section>
 <header class="page-header">
   <h1>WhatsApp reservation bot</h1>
-  <p class="subtitle">Answers customers on your WhatsApp Business number 24/7 (Arabic + English) and takes table bookings.</p>
+  <p class="subtitle">Answers customers on your WhatsApp Business number 24/7 (Egyptian Arabic + English): explains training, rides and trips, and takes bookings.</p>
 </header>
 
 <section class="card">
@@ -57,27 +57,38 @@
       </div>
       <div class="field">
         <label for="wa_owner_phone">Your WhatsApp number (for alerts)</label>
-        <input type="text" id="wa_owner_phone" placeholder="9665XXXXXXXX" />
+        <input type="text" id="wa_owner_phone" placeholder="201001692749" />
         <p class="hint">International format. Gets a message for every new booking.</p>
+      </div>
+    </div>
+    <div class="field">
+      <label for="wa_contact_phone">Contact number shown to customers</label>
+      <input type="text" id="wa_contact_phone" placeholder="201001692749" />
+      <p class="hint">Added to the booking, confirmation and "talk to staff" messages as "call us on …". Leave blank to hide it.</p>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label for="wa_business_name">Business name (English)</label>
+        <input type="text" id="wa_business_name" placeholder="Khayal" />
+      </div>
+      <div class="field">
+        <label for="wa_business_name_ar">Business name (Arabic)</label>
+        <input type="text" id="wa_business_name_ar" placeholder="خيال" dir="auto" />
       </div>
     </div>
     <div class="field-row">
       <div class="field">
-        <label for="wa_business_name">Business name</label>
-        <input type="text" id="wa_business_name" placeholder="Khayal" />
-      </div>
-      <div class="field">
-        <label for="wa_max_party_size">Max guests per online booking</label>
+        <label for="wa_max_party_size">Max people per online booking</label>
         <input type="number" id="wa_max_party_size" min="1" max="500" value="20" />
       </div>
     </div>
     <div class="field">
       <label for="wa_opening_hours">Opening hours (sent when customers ask)</label>
-      <textarea id="wa_opening_hours" rows="3" placeholder="يومياً 4 م – 1 ص&#10;Daily 4 PM – 1 AM"></textarea>
+      <textarea id="wa_opening_hours" rows="3" placeholder="كل يوم من ٨ الصبح لـ ٦ المغرب&#10;Daily 8 AM – 6 PM"></textarea>
     </div>
     <div class="field">
       <label for="wa_location">Location</label>
-      <textarea id="wa_location" rows="2" placeholder="Street, district — https://maps.app.goo.gl/..."></textarea>
+      <textarea id="wa_location" rows="2" placeholder="جنب الأهرامات / مدينتي — https://maps.app.goo.gl/..."></textarea>
     </div>
     <button type="submit" class="btn btn-primary">Save WhatsApp Settings</button>
     <span id="wa-config-status" class="status-inline"></span>

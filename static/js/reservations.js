@@ -43,7 +43,8 @@ async function loadReservations() {
           <div class="reservation-time">${escapeHtml(formatTime(r.time))}</div>
         </div>
         <div class="campaign-main">
-          <div><strong><bdi>${escapeHtml(r.customer_name)}</bdi></strong> · ${escapeHtml(r.guests)} guests</div>
+          <div><strong><bdi>${escapeHtml(r.customer_name)}</bdi></strong> · ${escapeHtml(r.guests)} ${r.guests === 1 ? "person" : "people"}</div>
+          ${r.service_label ? `<div class="reservation-service">🐎 ${escapeHtml(r.service_label)}</div>` : ""}
           <div class="campaign-post-id">
             <a href="https://wa.me/${escapeHtml(r.wa_id)}" target="_blank" rel="noopener">+${escapeHtml(r.wa_id)}</a>
             · #${r.id} · ${r.lang === "ar" ? "Arabic" : "English"}

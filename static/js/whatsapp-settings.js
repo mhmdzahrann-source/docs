@@ -10,6 +10,8 @@
       el("wa_phone_number_id").value = config.phone_number_id || "";
       el("wa_owner_phone").value = config.owner_phone || "";
       el("wa_business_name").value = config.business_name || "";
+      el("wa_business_name_ar").value = config.business_name_ar || "";
+      el("wa_contact_phone").value = config.contact_phone || "";
       el("wa_max_party_size").value = config.max_party_size || 20;
       el("wa_opening_hours").value = config.opening_hours || "";
       el("wa_location").value = config.location || "";
@@ -28,6 +30,8 @@
       phone_number_id: el("wa_phone_number_id").value.trim(),
       owner_phone: el("wa_owner_phone").value.trim(),
       business_name: el("wa_business_name").value.trim(),
+      business_name_ar: el("wa_business_name_ar").value.trim(),
+      contact_phone: el("wa_contact_phone").value.trim(),
       max_party_size: parseInt(el("wa_max_party_size").value, 10) || 20,
       opening_hours: el("wa_opening_hours").value.trim(),
       location: el("wa_location").value.trim(),

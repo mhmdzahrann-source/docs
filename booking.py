@@ -1,19 +1,24 @@
-"""WhatsApp reservation conversation flow (Arabic + English).
+"""Khayal's WhatsApp booking conversation (Egyptian Arabic + English).
 
 Pure logic, no I/O: `handle_message()` takes the customer's current state
 plus their new message and returns the replies to send, the new state, and
-(once the customer confirms) a reservation to save. The webhook route does
-the database and WhatsApp API work around it.
+(once the customer confirms) a booking to save. The webhook route does the
+database and WhatsApp API work around it.
 
-Flow:
-    new/menu ──"book"──▶ ask_name ─▶ ask_date ─▶ ask_time ─▶ ask_guests ─▶ confirm
-                                                                         │
-                         reservation saved as "pending" ◀──── "yes" ─────┘
-    menu ──"info"──▶ hours + location
-    menu ──"staff"─▶ handoff (bot stays quiet so a human can reply)
+The conversation is deliberately calm: short messages, one question at a
+time, tappable buttons, and the full details of a service only when the
+customer asks for that service.
 
-At any point: "menu" / "القائمة" goes back to the menu, "cancel" / "إلغاء"
-drops the booking in progress.
+    menu ─┬─ تمرين وكورسات ─▶ level (مبتدئ / القدرة والتحمل) ─┐
+          ├─ ركوب خيل ──────────────────────────────────────────┼─▶ details ─"احجز"─▶ package? ─▶ name
+          └─ رحلات ─────────────────────────────────────────────┘
+    name ─▶ day ─▶ time (skipped when fixed) ─▶ people ─▶ summary ─"تأكيد"─▶ saved as pending
+
+At any point: "القائمة" / "menu" goes back to the menu, "إلغاء" / "cancel"
+drops the booking in progress, and "موظف" / "staff" hands the chat to a
+person.
+
+Service details and prices live in SERVICES below: edit them there.
 """
 
 from __future__ import annotations
@@ -26,11 +31,13 @@ MAX_DAYS_AHEAD = 60
 HANDOFF_HOURS = 12
 
 # Button ids (stable, language independent).
-BTN_BOOK = "book"
-BTN_INFO = "info"
+BTN_TRAINING = "training"
 BTN_STAFF = "staff"
+BTN_MENU = "menu"
+BTN_BOOK = "book_now"
 BTN_TODAY = "date_today"
 BTN_TOMORROW = "date_tomorrow"
+BTN_NEXT_WEEKDAY = "date_next_weekday"
 BTN_YES = "confirm_yes"
 BTN_EDIT = "confirm_edit"
 BTN_CANCEL = "confirm_cancel"
@@ -39,6 +46,8 @@ BTN_CANCEL = "confirm_cancel"
 @dataclass
 class BotSettings:
     business_name: str = "Khayal"
+    business_name_ar: str = "خيال"
+    contact_phone: str = ""  # digits, international format, e.g. 201001692749
     opening_hours: str = ""
     location: str = ""
     max_party_size: int = 20
@@ -61,91 +70,195 @@ class Result:
 
 
 # ---------------------------------------------------------------------------
+# Services — what Khayal offers. Edit details/prices here.
+# ---------------------------------------------------------------------------
+#
+# title      button / summary label (WhatsApp buttons: max 20 characters)
+# details    sent once, when the customer picks the service
+# packages   optional choices asked right after "احجز" (id, label)
+# weekday    optional: only this weekday can be booked (0 = Monday … 5 = Saturday)
+# time       optional fixed start time; the time question is then skipped
+
+SERVICES = {
+    "beginner": {
+        "title": {"ar": "تمرين مبتدئين", "en": "Beginner training"},
+        "details": {
+            "ar": (
+                "🌱 مستوى «Zero to Hero» — من الصفر\n\n"
+                "📍 جنب الأهرامات: ٤ سيشن — ٢٠٠٠ جنيه\n"
+                "📍 مدينتي (Level One): ٨ سيشن — ٣٥٠٠ جنيه\n\n"
+                "📅 متاح كل يوم، وبنظبط الميعاد معاك قبلها\n"
+                "🧒 الأطفال من سن ٥ سنين"
+            ),
+            "en": (
+                "🌱 \"Zero to Hero\" — from scratch\n\n"
+                "📍 By the Pyramids: 4 sessions — 2000 EGP\n"
+                "📍 Madinaty (Level One): 8 sessions — 3500 EGP\n\n"
+                "📅 Available every day, we arrange the time with you\n"
+                "🧒 Kids from age 5"
+            ),
+        },
+        "packages": [
+            ("pyramids_4", {"ar": "الأهرامات ٤ سيشن", "en": "Pyramids 4 sessions"}),
+            ("madinaty_8", {"ar": "مدينتي ٨ سيشن", "en": "Madinaty 8 sessions"}),
+        ],
+    },
+    "endurance": {
+        "title": {"ar": "القدرة والتحمل", "en": "Endurance"},
+        "details": {
+            "ar": (
+                "🏇 القدرة والتحمل — لو بتعرف تروت وكانتر\n\n"
+                "📅 كل سبت الساعة ٨ الصبح\n"
+                "💰 ٤ سيشن — ٤٥٠٠ جنيه، أو السيشن — ١٥٠٠ جنيه"
+            ),
+            "en": (
+                "🏇 Endurance — if you can already trot and canter\n\n"
+                "📅 Every Saturday at 8 AM\n"
+                "💰 4 sessions — 4500 EGP, or 1500 EGP per session"
+            ),
+        },
+        "packages": [
+            ("endurance_4", {"ar": "٤ سيشن", "en": "4 sessions"}),
+            ("endurance_1", {"ar": "سيشن واحدة", "en": "Single session"}),
+        ],
+        "weekday": 5,
+        "time": "08:00",
+    },
+    "ride": {
+        "title": {"ar": "ركوب خيل", "en": "Horse riding"},
+        "details": {
+            "ar": "🐎 ركوب خيل حر\n\nقولّنا اليوم والوقت وعدد الأفراد، وهنأكدلك المتاح والسعر.",
+            "en": "🐎 Free horse riding\n\nTell us the day, time and number of riders, and we'll confirm availability and price.",
+        },
+    },
+    "trip": {
+        "title": {"ar": "رحلات خيل", "en": "Horse trips"},
+        "details": {
+            "ar": "🏜️ رحلات خيل في مصر\n\nقولّنا اليوم وعدد الأفراد، وهنبعتلك تفاصيل الرحلة والسعر.",
+            "en": "🏜️ Horse trips in Egypt\n\nTell us the day and number of riders, and we'll send you the trip details and price.",
+        },
+    },
+}
+
+# ---------------------------------------------------------------------------
 # Text
 # ---------------------------------------------------------------------------
 
 T = {
     "welcome": {
-        "ar": "أهلاً وسهلاً في {name} 🌙\nكيف نقدر نخدمك؟",
-        "en": "Welcome to {name} 🌙\nHow can we help you?",
+        "ar": "أهلاً بيك في {name} 🐎\nتحب تعرف عن إيه؟",
+        "en": "Welcome to {name} 🐎\nWhat would you like to know about?",
     },
-    "btn_book": {"ar": "حجز طاولة", "en": "Book a table"},
-    "btn_info": {"ar": "المواعيد والموقع", "en": "Hours & location"},
-    "btn_staff": {"ar": "التحدث مع موظف", "en": "Talk to staff"},
-    "menu_hint": {
-        "ar": "اكتب *حجز* للحجز، *معلومات* للمواعيد والموقع، أو *موظف* للتحدث معنا.",
-        "en": "Type *book* to reserve, *info* for hours & location, or *staff* to talk to us.",
+    "welcome_footer": {
+        "ar": "ولو حابب تكلم حد من الفريق، اكتب «موظف».",
+        "en": "To talk to someone from the team, type \"staff\".",
     },
-    "ask_name": {"ar": "ممتاز! على أي اسم الحجز؟", "en": "Great! What name should the booking be under?"},
-    "bad_name": {"ar": "من فضلك اكتب الاسم (حرفين على الأقل).", "en": "Please send the name (at least 2 letters)."},
+    "btn_training": {"ar": "تمرين وكورسات", "en": "Training"},
+    "btn_ride": {"ar": "ركوب خيل", "en": "Horse riding"},
+    "btn_trip": {"ar": "رحلات", "en": "Trips"},
+    "ask_level": {"ar": "حلو 🐎 إنت مستواك إيه؟", "en": "Great 🐎 What's your level?"},
+    "btn_beginner": {"ar": "مبتدئ", "en": "Beginner"},
+    "btn_endurance": {"ar": "القدرة والتحمل", "en": "Endurance"},
+    "btn_menu": {"ar": "القائمة", "en": "Menu"},
+    "btn_book": {"ar": "احجز", "en": "Book"},
+    "book_question": {"ar": "تحب نحجزلك؟", "en": "Would you like to book?"},
+    "ask_package": {"ar": "تمام 👌 تحب أنهي باقة؟", "en": "Sure 👌 Which package would you like?"},
+    "pick_button": {"ar": "اختار من الاختيارات اللي تحت 👇", "en": "Please pick one of the options below 👇"},
+    "ask_name": {"ar": "الحجز يبقى باسم مين؟", "en": "What name should the booking be under?"},
+    "bad_name": {"ar": "اكتبلي الاسم من فضلك 🙏", "en": "Please send the name 🙏"},
     "ask_date": {
-        "ar": "شكراً {customer} 🙏\nأي يوم تحب تحجز؟\nاختر أو اكتب التاريخ (مثلاً 15/11).",
-        "en": "Thanks {customer} 🙏\nWhich day would you like?\nPick one or type a date (e.g. 15/11).",
+        "ar": "أهلاً يا {customer} 😊\nتحب تيجي يوم إيه؟ (مثلاً بكرة، الجمعة، أو ١٥/١٢)",
+        "en": "Nice to meet you, {customer} 😊\nWhich day suits you? (e.g. tomorrow, Friday or 15/12)",
     },
-    "btn_today": {"ar": "اليوم", "en": "Today"},
+    "ask_date_weekday": {
+        "ar": "أهلاً يا {customer} 😊\nالتمرين ده يوم {weekday} بس. أنهي {weekday}؟",
+        "en": "Nice to meet you, {customer} 😊\nThis one runs on {weekday}s only. Which {weekday}?",
+    },
+    "btn_today": {"ar": "النهارده", "en": "Today"},
     "btn_tomorrow": {"ar": "بكرة", "en": "Tomorrow"},
+    "btn_next_weekday": {"ar": "{weekday} الجاي", "en": "Next {weekday}"},
     "bad_date": {
-        "ar": "ما قدرت أفهم التاريخ 🤔 اكتبه هكذا: 15/11 أو \"بكرة\" أو \"الجمعة\".",
-        "en": "I couldn't read that date 🤔 Try 15/11, \"tomorrow\" or \"Friday\".",
+        "ar": "معلش مفهمتش التاريخ 🙏 اكتبه كده: ١٥/١٢ أو «بكرة» أو «الجمعة».",
+        "en": "Sorry, I couldn't read that date 🙏 Try 15/12, \"tomorrow\" or \"Friday\".",
     },
-    "past_date": {"ar": "هذا التاريخ مضى. اختر يوماً قادماً من فضلك.", "en": "That date has passed. Please pick an upcoming day."},
+    "wrong_weekday": {"ar": "التمرين ده يوم {weekday} بس 🙏 اختار يوم {weekday}.", "en": "This one is on {weekday}s only 🙏 Please pick a {weekday}."},
+    "past_date": {"ar": "اليوم ده عدّى 🙂 اختار يوم جاي.", "en": "That day has passed 🙂 Please pick an upcoming day."},
     "far_date": {
-        "ar": "نستقبل الحجوزات حتى {days} يوماً مقدماً فقط. اختر تاريخاً أقرب.",
-        "en": "We take bookings up to {days} days ahead. Please pick an earlier date.",
+        "ar": "بنحجز لحد {days} يوم قدام بس. اختار تاريخ أقرب 🙏",
+        "en": "We book up to {days} days ahead. Please pick an earlier date 🙏",
     },
-    "ask_time": {
-        "ar": "{date} 👍\nكم الساعة؟ (مثلاً 8:30 م)",
-        "en": "{date} 👍\nWhat time? (e.g. 8:30 pm)",
-    },
-    "bad_time": {"ar": "اكتب الوقت هكذا: 9 م أو 21:00", "en": "Please send a time like 9 pm or 21:00"},
-    "past_time": {"ar": "هذا الوقت مضى اليوم. اختر وقتاً لاحقاً.", "en": "That time has already passed today. Please pick a later time."},
-    "ask_guests": {"ar": "كم عدد الأشخاص؟", "en": "How many guests?"},
-    "bad_guests": {
-        "ar": "اكتب عدد الأشخاص كرقم من 1 إلى {max}.",
-        "en": "Please send the number of guests (1 to {max}).",
-    },
-    "too_many_guests": {
-        "ar": "للمجموعات أكثر من {max} أشخاص، اكتب *موظف* وسيتواصل معك فريقنا.",
-        "en": "For groups larger than {max}, type *staff* and our team will help you.",
+    "ask_time": {"ar": "تمام، {date} 👍\nتحب الساعة كام؟ (مثلاً ٤ العصر)", "en": "{date} 👍\nWhat time suits you? (e.g. 4 pm)"},
+    "bad_time": {"ar": "اكتب الوقت كده: ٤ العصر، ١٠ الصبح، أو 16:00", "en": "Please send a time like 4 pm, 10 am or 16:00"},
+    "past_time": {"ar": "الوقت ده عدّى النهارده 🙂 اختار وقت بعد كده.", "en": "That time has passed today 🙂 Please pick a later time."},
+    "ask_people": {"ar": "هتكونوا كام فرد؟", "en": "How many people?"},
+    "bad_people": {"ar": "اكتب عدد الأفراد كرقم من ١ لـ {max}.", "en": "Please send the number of people (1 to {max})."},
+    "too_many_people": {
+        "ar": "للمجموعات أكبر من {max} فرد، اكتب «موظف» وحد من الفريق هيظبطلك 🙏",
+        "en": "For groups larger than {max}, type \"staff\" and the team will arrange it 🙏",
     },
     "summary": {
-        "ar": "تأكيد الحجز 📋\n👤 الاسم: {customer}\n📅 التاريخ: {date}\n🕘 الوقت: {time}\n👥 العدد: {guests}\n\nهل البيانات صحيحة؟",
-        "en": "Booking summary 📋\n👤 Name: {customer}\n📅 Date: {date}\n🕘 Time: {time}\n👥 Guests: {guests}\n\nIs everything correct?",
+        "ar": "خلّيني أراجع معاك 📋\n\n🐎 {service}\n👤 {customer}\n📅 {date}\n🕘 {time}\n👥 عدد الأفراد: {people}\n\nكله تمام؟",
+        "en": "Let me check with you 📋\n\n🐎 {service}\n👤 {customer}\n📅 {date}\n🕘 {time}\n👥 People: {people}\n\nAll correct?",
     },
     "btn_yes": {"ar": "تأكيد ✅", "en": "Confirm ✅"},
     "btn_edit": {"ar": "تعديل ✏️", "en": "Edit ✏️"},
     "btn_cancel": {"ar": "إلغاء", "en": "Cancel"},
-    "confirm_hint": {"ar": "اضغط *تأكيد* أو *تعديل* أو *إلغاء*.", "en": "Tap *Confirm*, *Edit* or *Cancel*."},
+    "confirm_hint": {"ar": "اضغط «تأكيد» أو «تعديل» أو «إلغاء» 👇", "en": "Tap Confirm, Edit or Cancel 👇"},
     "received": {
-        "ar": "تم استلام طلب الحجز ✅\nسنرسل لك تأكيداً قريباً. شكراً لاختيارك {name}!",
-        "en": "Your booking request is in ✅\nWe'll send you a confirmation shortly. Thank you for choosing {name}!",
+        "ar": "تمام، طلبك وصلنا ✅\nهنراجع المواعيد ونبعتلك التأكيد قريب.",
+        "en": "Done, we've got your request ✅\nWe'll check availability and send you a confirmation soon.",
     },
-    "cancelled": {"ar": "تم إلغاء الحجز. نحن بالخدمة متى ما احتجت 🌙", "en": "Booking cancelled. We're here whenever you need us 🌙"},
+    "call_us": {"ar": "ولو محتاج أي حاجة كلّمنا على {phone} 📞", "en": "If you need anything, call us on {phone} 📞"},
+    "cancelled": {"ar": "تمام، لغينا الطلب. إحنا موجودين في أي وقت 🐎", "en": "Okay, cancelled. We're here whenever you need us 🐎"},
     "info": {
-        "ar": "🕘 المواعيد:\n{hours}\n\n📍 الموقع:\n{location}",
+        "ar": "🕘 المواعيد:\n{hours}\n\n📍 العنوان:\n{location}",
         "en": "🕘 Opening hours:\n{hours}\n\n📍 Location:\n{location}",
     },
-    "info_missing": {"ar": "سيتم إضافتها قريباً", "en": "Coming soon"},
+    "info_missing": {"ar": "هنبعتهالك قريب", "en": "Coming soon"},
     "handoff": {
-        "ar": "تمام، سيرد عليك أحد أفراد فريقنا قريباً 🙏\n(اكتب *القائمة* للعودة للحجز الآلي)",
-        "en": "Sure, a team member will reply to you shortly 🙏\n(Type *menu* to go back to automatic booking)",
+        "ar": "تمام 🙏 حد من فريق {name} هيرد عليك هنا في أقرب وقت.",
+        "en": "Sure 🙏 Someone from the {name} team will reply here shortly.",
     },
+    "handoff_back": {"ar": "(وللرجوع للقائمة اكتب «القائمة»)", "en": "(Type \"menu\" to go back to the menu)"},
     "status_confirmed": {
-        "ar": "تم تأكيد حجزك في {name} ✅\n📅 {date} — 🕘 {time}\n👥 {guests} أشخاص\nبانتظارك!",
-        "en": "Your booking at {name} is confirmed ✅\n📅 {date} — 🕘 {time}\n👥 {guests} guests\nSee you soon!",
+        "ar": "حجزك اتأكد ✅\n\n🐎 {service}\n📅 {date}\n🕘 {time}\n👥 عدد الأفراد: {people}\n\nمستنيينك في {name}!",
+        "en": "Your booking is confirmed ✅\n\n🐎 {service}\n📅 {date}\n🕘 {time}\n👥 People: {people}\n\nSee you at {name}!",
     },
     "status_declined": {
-        "ar": "نعتذر، لا يتوفر مكان في {date} الساعة {time} 🙏\nاكتب *حجز* لاختيار موعد آخر.",
-        "en": "Sorry, we're fully booked on {date} at {time} 🙏\nType *book* to choose another time.",
+        "ar": "معلش 🙏 الميعاد ده ({date} — {time}) مش متاح.\nاكتب «احجز» ونختار ميعاد تاني.",
+        "en": "Sorry 🙏 that slot ({date} — {time}) isn't available.\nType \"book\" to choose another time.",
     },
 }
 
 AR_WEEKDAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 EN_WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+EN_WEEKDAYS_FULL = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
 
 def t(key: str, lang: str, **kwargs) -> str:
     return T[key][lang].format(**kwargs)
+
+
+def weekday_name(weekday: int, lang: str) -> str:
+    return (AR_WEEKDAYS if lang == "ar" else EN_WEEKDAYS_FULL)[weekday]
+
+
+def format_phone(digits: str) -> str:
+    """201001692749 -> +20 100 169 2749 (Egyptian grouping), else +digits."""
+
+    digits = re.sub(r"\D", "", digits or "")
+    if digits.startswith("20") and len(digits) == 12:
+        return f"+20 {digits[2:5]} {digits[5:8]} {digits[8:]}"
+    return f"+{digits}" if digits else ""
+
+
+def service_label(service: str, package: str | None, lang: str) -> str:
+    info = SERVICES[service]
+    label = info["title"][lang]
+    for package_id, names in info.get("packages", []):
+        if package_id == package:
+            label += f" — {names[lang]}"
+    return label
 
 
 # ---------------------------------------------------------------------------
@@ -179,13 +292,6 @@ def _has_any(text: str, words: list[str]) -> bool:
     return any(word in text for word in words)
 
 
-BOOK_WORDS = ["book", "reserv", "table", "حجز", "احجز", "طاوله", "طاولة"]
-INFO_WORDS = ["info", "hour", "open", "location", "address", "where", "معلومات", "موقع", "عنوان", "مواعيد", "دوام", "وين", "متي"]
-STAFF_WORDS = ["staff", "human", "agent", "person", "موظف", "شخص حقيقي", "خدمه العملاء"]
-MENU_WORDS = ["menu", "start", "القائمه", "قائمه", "البدايه"]
-CANCEL_WORDS = ["cancel", "stop", "الغاء", "الغ", "وقف"]
-YES_WORDS = ["yes", "yep", "ok", "okay", "confirm", "correct", "نعم", "اي", "ايوه", "تمام", "اكيد", "صح", "تاكيد", "موافق"]
-EDIT_WORDS = ["edit", "change", "no", "تعديل", "عدل", "غير", "لا"]
 
 TODAY_WORDS = ["today", "tonight", "اليوم", "الليله"]
 TOMORROW_WORDS = ["tomorrow", "tmrw", "بكره", "بكرا", "بكرة", "غدا", "باكر", "بعد بكره"]
@@ -302,26 +408,78 @@ def format_time(hhmm: str, lang: str) -> str:
     return f"{(hour % 12) or 12}:{minute:02d} {suffix}"
 
 
+# Words that route the conversation (compared after normalize()).
+STAFF_WORDS = ["staff", "human", "agent", "موظف", "حد من الفريق", "خدمه العملاء", "اكلم حد"]
+MENU_WORDS = ["menu", "start", "القائمه", "قائمه", "البدايه", "رجوع"]
+CANCEL_WORDS = ["cancel", "stop", "الغاء", "الغي", "وقف"]
+YES_WORDS = ["yes", "yep", "ok", "okay", "confirm", "correct", "نعم", "اه", "ايوه", "ايوا", "تمام", "اكيد", "صح", "تاكيد", "موافق", "ماشي"]
+EDIT_WORDS = ["edit", "change", "no", "تعديل", "عدل", "غير", "لا"]
+BOOK_WORDS = ["book", "reserv", "حجز", "احجز", "عايز احجز"]
+TRAINING_WORDS = ["train", "course", "lesson", "تمرين", "تدريب", "كورس", "اتعلم", "بندرب"]
+BEGINNER_WORDS = ["beginner", "zero", "first time", "مبتدئ", "مبتدا", "من الصفر", "اول مره", "اطفال", "kid"]
+ENDURANCE_WORDS = ["endurance", "canter", "trot", "القدره", "التحمل", "كانتر", "تروت"]
+RIDE_WORDS = ["ride", "riding", "ركوب", "اركب", "رکوب"]
+TRIP_WORDS = ["trip", "tour", "رحله", "رحلات", "سفاري"]
+INFO_WORDS = ["hour", "open", "location", "address", "where", "موقع", "عنوان", "مواعيد", "فين", "مكان"]
+
+
 # ---------------------------------------------------------------------------
 # Conversation
 # ---------------------------------------------------------------------------
 
 
+def _with_phone(text: str, lang: str, settings: BotSettings) -> str:
+    if settings.contact_phone:
+        return text + "\n" + t("call_us", lang, phone=format_phone(settings.contact_phone))
+    return text
+
+
+def _name(lang: str, settings: BotSettings) -> str:
+    return settings.business_name_ar if lang == "ar" and settings.business_name_ar else settings.business_name
+
+
 def menu_reply(lang: str, settings: BotSettings) -> Reply:
     return Reply(
-        t("welcome", lang, name=settings.business_name) + "\n\n" + t("menu_hint", lang),
-        [(BTN_BOOK, t("btn_book", lang)), (BTN_INFO, t("btn_info", lang)), (BTN_STAFF, t("btn_staff", lang))],
+        t("welcome", lang, name=_name(lang, settings)) + "\n\n" + t("welcome_footer", lang),
+        [(BTN_TRAINING, t("btn_training", lang)), ("ride", t("btn_ride", lang)), ("trip", t("btn_trip", lang))],
     )
 
 
 def info_reply(lang: str, settings: BotSettings) -> Reply:
     missing = t("info_missing", lang)
-    return Reply(t("info", lang, hours=settings.opening_hours or missing, location=settings.location or missing))
+    text = t("info", lang, hours=settings.opening_hours or missing, location=settings.location or missing)
+    return Reply(_with_phone(text, lang, settings))
 
 
-def _date_question(lang: str, customer: str) -> Reply:
+def _level_question(lang: str) -> Reply:
     return Reply(
-        t("ask_date", lang, customer=customer),
+        t("ask_level", lang),
+        [("beginner", t("btn_beginner", lang)), ("endurance", t("btn_endurance", lang)), (BTN_MENU, t("btn_menu", lang))],
+    )
+
+
+def _service_details(service: str, lang: str) -> list[Reply]:
+    # Two short messages instead of one wall of text: the details, then the question.
+    return [
+        Reply(SERVICES[service]["details"][lang]),
+        Reply(t("book_question", lang), [(BTN_BOOK, t("btn_book", lang)), (BTN_MENU, t("btn_menu", lang))]),
+    ]
+
+
+def _package_question(service: str, lang: str) -> Reply:
+    return Reply(t("ask_package", lang), [(pid, names[lang]) for pid, names in SERVICES[service]["packages"]])
+
+
+def _date_question(lang: str, data: dict, today: date) -> Reply:
+    weekday = SERVICES[data["service"]].get("weekday")
+    if weekday is not None:
+        day = weekday_name(weekday, lang)
+        return Reply(
+            t("ask_date_weekday", lang, customer=data["name"], weekday=day),
+            [(BTN_NEXT_WEEKDAY, t("btn_next_weekday", lang, weekday=day))],
+        )
+    return Reply(
+        t("ask_date", lang, customer=data["name"]),
         [(BTN_TODAY, t("btn_today", lang)), (BTN_TOMORROW, t("btn_tomorrow", lang))],
     )
 
@@ -331,29 +489,56 @@ def _summary(lang: str, data: dict) -> Reply:
         t(
             "summary",
             lang,
+            service=service_label(data["service"], data.get("package"), lang),
             customer=data["name"],
             date=format_date(data["date"], lang),
             time=format_time(data["time"], lang),
-            guests=data["guests"],
+            people=data["people"],
         ),
         [(BTN_YES, t("btn_yes", lang)), (BTN_EDIT, t("btn_edit", lang)), (BTN_CANCEL, t("btn_cancel", lang))],
     )
 
 
-def status_message(status: str, reservation: dict, business_name: str) -> str | None:
+def status_message(status: str, reservation: dict, settings: BotSettings) -> str | None:
     """Text sent to the customer when staff confirm/decline in the dashboard."""
 
     if status not in ("confirmed", "declined"):
         return None
     lang = reservation.get("lang") or "ar"
-    return t(
+    text = t(
         f"status_{status}",
         lang,
-        name=business_name,
+        name=_name(lang, settings),
+        service=service_label(reservation["service"], reservation.get("package"), lang)
+        if reservation.get("service") in SERVICES
+        else "",
         date=format_date(reservation["date"], lang),
         time=format_time(reservation["time"], lang),
-        guests=reservation["guests"],
+        people=reservation["people"],
     )
+    return _with_phone(text, lang, settings)
+
+
+def _next_weekday(today: date, weekday: int) -> date:
+    return today + timedelta(days=(weekday - today.weekday()) % 7)
+
+
+def _pick_service(norm: str, button: str) -> str | None:
+    """Map a free-text message or button to a service (or 'training')."""
+
+    if button in SERVICES or button == BTN_TRAINING:
+        return button
+    if _has_any(norm, ENDURANCE_WORDS):
+        return "endurance"
+    if _has_any(norm, BEGINNER_WORDS):
+        return "beginner"
+    if _has_any(norm, TRAINING_WORDS):
+        return BTN_TRAINING
+    if _has_any(norm, TRIP_WORDS):
+        return "trip"
+    if _has_any(norm, RIDE_WORDS):
+        return "ride"
+    return None
 
 
 def handle_message(
@@ -378,15 +563,30 @@ def handle_message(
     def result(new_state: str, *replies: Reply, **extra) -> Result:
         return Result(state=new_state, data=data, lang=lang, replies=list(replies), **extra)
 
+    def start_service(service: str) -> Result:
+        data.clear()
+        if service == BTN_TRAINING:
+            return result("training_level", _level_question(lang))
+        data["service"] = service
+        return result("service_info", *_service_details(service, lang))
+
+    def handoff() -> Result:
+        data.clear()
+        data["handoff_at"] = now.isoformat()
+        text_ = _with_phone(t("handoff", lang, name=_name(lang, settings)), lang, settings)
+        return result("handoff", Reply(text_ + "\n" + t("handoff_back", lang)), handoff_requested=True)
+
     # --- global commands -------------------------------------------------
-    if norm in MENU_WORDS or norm == "0":
+    if button == BTN_MENU or norm in MENU_WORDS or norm == "0":
         data.clear()
         return result("menu", menu_reply(lang, settings))
 
-    if state.startswith("ask_") or state == "confirm":
+    if state not in ("new", "menu", "handoff"):
         if button == BTN_CANCEL or norm in CANCEL_WORDS:
             data.clear()
             return result("menu", Reply(t("cancelled", lang)))
+        if button == BTN_STAFF or norm in STAFF_WORDS:
+            return handoff()
 
     # --- human handoff: stay quiet so staff can answer --------------------
     if state == "handoff":
@@ -396,29 +596,70 @@ def handle_message(
         data.clear()
         state = "menu"
 
-    # --- booking steps ---------------------------------------------------
+    # --- choosing what they want ----------------------------------------
+    if state == "training_level":
+        choice = _pick_service(norm, button)
+        if choice in ("beginner", "endurance"):
+            return start_service(choice)
+        return result("training_level", Reply(t("pick_button", lang)), _level_question(lang))
+
+    if state == "service_info":
+        if button == BTN_BOOK or norm in YES_WORDS or _has_any(norm, BOOK_WORDS):
+            if SERVICES[data["service"]].get("packages"):
+                return result("ask_package", _package_question(data["service"], lang))
+            return result("ask_name", Reply(t("ask_name", lang)))
+        other = _pick_service(norm, button)
+        if other:
+            return start_service(other)
+        return result("service_info", *_service_details(data["service"], lang)[1:])
+
+    if state == "ask_package":
+        packages = SERVICES[data["service"]]["packages"]
+        chosen = next((pid for pid, _ in packages if pid == button), None)
+        if chosen is None:  # typed answer: "1", "2" or the package name
+            for index, (pid, names) in enumerate(packages, start=1):
+                if norm == str(index) or normalize(names["ar"]) in norm or normalize(names["en"]) in norm:
+                    chosen = pid
+                    break
+        if chosen is None:
+            return result("ask_package", Reply(t("pick_button", lang)), _package_question(data["service"], lang))
+        data["package"] = chosen
+        return result("ask_name", Reply(t("ask_name", lang)))
+
+    # --- booking details ---------------------------------------------------
     if state == "ask_name":
         name = " ".join(text.split())
         if len(name) < 2 or len(name) > 60 or name.isdigit():
             return result("ask_name", Reply(t("bad_name", lang)))
         data["name"] = name
-        return result("ask_date", _date_question(lang, name))
+        return result("ask_date", _date_question(lang, data, now.date()))
 
     if state == "ask_date":
         today = now.date()
+        service = SERVICES[data["service"]]
+        weekday = service.get("weekday")
         if button == BTN_TODAY:
-            chosen = today
+            chosen_date = today
         elif button == BTN_TOMORROW:
-            chosen = today + timedelta(days=1)
+            chosen_date = today + timedelta(days=1)
+        elif button == BTN_NEXT_WEEKDAY and weekday is not None:
+            chosen_date = _next_weekday(today, weekday)
         else:
-            chosen = parse_date(text, today)
-        if chosen is None:
+            chosen_date = parse_date(text, today)
+        if chosen_date is None:
             return result("ask_date", Reply(t("bad_date", lang)))
-        if chosen < today:
+        if chosen_date < today:
             return result("ask_date", Reply(t("past_date", lang)))
-        if chosen > today + timedelta(days=MAX_DAYS_AHEAD):
+        if chosen_date > today + timedelta(days=MAX_DAYS_AHEAD):
             return result("ask_date", Reply(t("far_date", lang, days=MAX_DAYS_AHEAD)))
-        data["date"] = chosen.isoformat()
+        if weekday is not None and chosen_date.weekday() != weekday:
+            return result("ask_date", Reply(t("wrong_weekday", lang, weekday=weekday_name(weekday, lang))))
+        data["date"] = chosen_date.isoformat()
+        if service.get("time"):
+            data["time"] = service["time"]
+            if data["date"] == today.isoformat() and data["time"] <= now.strftime("%H:%M"):
+                return result("ask_date", Reply(t("past_date", lang)))
+            return result("ask_people", Reply(t("ask_people", lang)))
         return result("ask_time", Reply(t("ask_time", lang, date=format_date(data["date"], lang))))
 
     if state == "ask_time":
@@ -428,44 +669,42 @@ def handle_message(
         if data.get("date") == now.date().isoformat() and hhmm <= now.strftime("%H:%M"):
             return result("ask_time", Reply(t("past_time", lang)))
         data["time"] = hhmm
-        return result("ask_guests", Reply(t("ask_guests", lang)))
+        return result("ask_people", Reply(t("ask_people", lang)))
 
-    if state == "ask_guests":
-        guests = parse_guests(text)
-        if guests is None or guests < 1:
-            return result("ask_guests", Reply(t("bad_guests", lang, max=settings.max_party_size)))
-        if guests > settings.max_party_size:
-            return result("ask_guests", Reply(t("too_many_guests", lang, max=settings.max_party_size)))
-        data["guests"] = guests
+    if state == "ask_people":
+        people = parse_guests(text)
+        if people is None or people < 1:
+            return result("ask_people", Reply(t("bad_people", lang, max=settings.max_party_size)))
+        if people > settings.max_party_size:
+            return result("ask_people", Reply(t("too_many_people", lang, max=settings.max_party_size)))
+        data["people"] = people
         return result("confirm", _summary(lang, data))
 
     if state == "confirm":
         if button == BTN_YES or norm in YES_WORDS:
-            reservation = {
-                "name": data["name"],
-                "date": data["date"],
-                "time": data["time"],
-                "guests": data["guests"],
-                "lang": lang,
-            }
+            reservation = {key: data.get(key) for key in ("service", "package", "name", "date", "time", "people")}
+            reservation["lang"] = lang
             data.clear()
-            return result("menu", Reply(t("received", lang, name=settings.business_name)), reservation=reservation)
+            return result("menu", Reply(_with_phone(t("received", lang), lang, settings)), reservation=reservation)
         if button == BTN_EDIT or norm in EDIT_WORDS:
+            kept = {key: data[key] for key in ("service", "package") if key in data}
             data.clear()
+            data.update(kept)
             return result("ask_name", Reply(t("ask_name", lang)))
         return result("confirm", Reply(t("confirm_hint", lang)), _summary(lang, data))
 
     # --- menu ------------------------------------------------------------
-    if button == BTN_BOOK or norm == "1" or _has_any(norm, BOOK_WORDS):
-        data.clear()
-        return result("ask_name", Reply(t("ask_name", lang)))
+    if button == BTN_STAFF or _has_any(norm, STAFF_WORDS):
+        return handoff()
 
-    if button == BTN_INFO or norm == "2" or _has_any(norm, INFO_WORDS):
-        return result("menu", info_reply(lang, settings), menu_reply(lang, settings))
+    service = _pick_service(norm, button)
+    if service:
+        return start_service(service)
 
-    if button == BTN_STAFF or norm == "3" or _has_any(norm, STAFF_WORDS):
-        data.clear()
-        data["handoff_at"] = now.isoformat()
-        return result("handoff", Reply(t("handoff", lang)), handoff_requested=True)
+    if _has_any(norm, BOOK_WORDS):  # "I want to book" without saying what
+        return result("menu", menu_reply(lang, settings))
+
+    if _has_any(norm, INFO_WORDS):
+        return result("menu", info_reply(lang, settings))
 
     return result("menu", menu_reply(lang, settings))

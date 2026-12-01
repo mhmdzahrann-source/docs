@@ -7,6 +7,7 @@ calls) runs in a background task with its own DB session.
 import json
 import logging
 import os
+import time
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -23,11 +24,13 @@ logger = logging.getLogger("whatsapp_webhook")
 
 router = APIRouter()
 
+REPLY_PAUSE_SECONDS = 1.5
+
 
 def business_now() -> datetime:
     """Current wall-clock time in the business's timezone (naive)."""
 
-    tz_name = os.getenv("BUSINESS_TIMEZONE", "Asia/Riyadh")
+    tz_name = os.getenv("BUSINESS_TIMEZONE", "Africa/Cairo")
     try:
         tz = ZoneInfo(tz_name)
     except ZoneInfoNotFoundError:
@@ -39,6 +42,8 @@ def business_now() -> datetime:
 def bot_settings(config: WhatsAppConfig) -> booking.BotSettings:
     return booking.BotSettings(
         business_name=config.business_name or "Khayal",
+        business_name_ar=config.business_name_ar or "خيال",
+        contact_phone=config.contact_phone or "",
         opening_hours=config.opening_hours or "",
         location=config.location or "",
         max_party_size=config.max_party_size or 20,
@@ -155,10 +160,12 @@ def process_message(message: dict, profile_name: str | None) -> None:
         if result.reservation:
             reservation = Reservation(
                 wa_id=wa_id,
+                service=result.reservation["service"],
+                package=result.reservation["package"],
                 customer_name=result.reservation["name"],
                 date=result.reservation["date"],
                 time=result.reservation["time"],
-                guests=result.reservation["guests"],
+                guests=result.reservation["people"],
                 lang=result.reservation["lang"],
                 status="pending",
             )
@@ -171,7 +178,11 @@ def process_message(message: dict, profile_name: str | None) -> None:
         except whatsapp.WhatsAppAPIError:
             logger.warning("Could not mark message %s as read", message_id)
 
-        for reply in result.replies:
+        for index, reply in enumerate(result.replies):
+            if index:
+                # A short pause between messages so they arrive like a person
+                # typing, not as one burst.
+                time.sleep(REPLY_PAUSE_SECONDS)
             try:
                 if reply.buttons:
                     whatsapp.send_buttons(wa_id, reply.text, reply.buttons, sender, token)
@@ -200,10 +211,13 @@ def _notify_owner(config: WhatsAppConfig, wa_id: str, profile_name: str | None, 
     if reservation:
         text = (
             "🔔 New booking request #{id}\n"
-            "👤 {name}\n📞 {who}\n📅 {date}\n🕘 {time}\n👥 {guests} guests\n\n"
+            "🐎 {service}\n👤 {name}\n📞 {who}\n📅 {date}\n🕘 {time}\n👥 {guests} people\n\n"
             "Confirm or decline it in the dashboard → Reservations."
         ).format(
             id=reservation.id,
+            service=booking.service_label(reservation.service, reservation.package, "en")
+            if reservation.service in booking.SERVICES
+            else "-",
             name=reservation.customer_name,
             who=who,
             date=booking.format_date(reservation.date, "en"),
