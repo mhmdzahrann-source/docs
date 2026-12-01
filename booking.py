@@ -86,20 +86,21 @@ SERVICES = {
             "ar": (
                 "🌱 مستوى «Zero to Hero» — من الصفر\n\n"
                 "📍 جنب الأهرامات: ٤ سيشن — ٢٠٠٠ جنيه\n"
-                "📍 مدينتي (Level One): ٨ سيشن — ٣٥٠٠ جنيه\n\n"
+                "📍 مدينتي (Level One): ٤ سيشن — ٢٥٠٠ جنيه، أو ٨ سيشن — ٣٥٠٠ جنيه\n\n"
                 "📅 متاح كل يوم، وبنظبط الميعاد معاك قبلها\n"
                 "🧒 الأطفال من سن ٥ سنين"
             ),
             "en": (
                 "🌱 \"Zero to Hero\" — from scratch\n\n"
                 "📍 By the Pyramids: 4 sessions — 2000 EGP\n"
-                "📍 Madinaty (Level One): 8 sessions — 3500 EGP\n\n"
+                "📍 Madinaty (Level One): 4 sessions — 2500 EGP, or 8 sessions — 3500 EGP\n\n"
                 "📅 Available every day, we arrange the time with you\n"
                 "🧒 Kids from age 5"
             ),
         },
         "packages": [
             ("pyramids_4", {"ar": "الأهرامات ٤ سيشن", "en": "Pyramids 4 sessions"}),
+            ("madinaty_4", {"ar": "مدينتي ٤ سيشن", "en": "Madinaty 4 sessions"}),
             ("madinaty_8", {"ar": "مدينتي ٨ سيشن", "en": "Madinaty 8 sessions"}),
         ],
     },
