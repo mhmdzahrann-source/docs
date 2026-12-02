@@ -1,0 +1,282 @@
+"""Training passes: each trainee gets a QR code worth N sessions (default 4).
+
+Public (no login), so trainees can open their own pass:
+    GET /p/{code}            the trainee's pass page with its QR code
+    GET /p/{code}/qr.svg     the QR code image
+
+Behind the dashboard login:
+    GET /dashboard/passes    create passes (one or many) and see them all
+    GET /dashboard/scan      the coach's camera scanner
+    GET /dashboard/passes/print   printable QR cards
+    /api/passes/...          JSON API used by those pages
+"""
+
+import io
+import os
+import re
+import secrets
+from datetime import datetime
+
+import segno
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models import PassRedemption, TrainingPass
+from routes.whatsapp_webhook import business_now
+
+router = APIRouter()
+templates = Jinja2Templates(directory="templates")
+
+DEFAULT_SESSIONS = 4
+
+# Packages offered in the dashboard form (free text is allowed too).
+PACKAGES = [
+    ("pyramids_4", "الأهرامات ٤ سيشن", 4),
+    ("madinaty_4", "مدينتي ٤ سيشن", 4),
+    ("madinaty_8", "مدينتي ٨ سيشن", 8),
+    ("endurance_4", "القدرة والتحمل ٤ سيشن", 4),
+]
+PACKAGE_LABELS = {key: label for key, label, _ in PACKAGES}
+
+
+def _digits(value: str | None) -> str:
+    return re.sub(r"\D", "", value or "")
+
+
+def _new_code(db: Session) -> str:
+    while True:
+        code = secrets.token_urlsafe(9)  # 12 url-safe chars, unguessable
+        if not db.query(TrainingPass).filter_by(code=code).first():
+            return code
+
+
+def _base_url(request: Request) -> str:
+    """Public address of the app, used inside the QR codes.
+
+    Set PUBLIC_BASE_URL (e.g. https://khayal.up.railway.app) to be sure;
+    otherwise it is worked out from the request, honouring the proxy's
+    X-Forwarded-Proto so Railway/Render links come out as https.
+    """
+
+    configured = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    if configured:
+        return configured
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}"
+
+
+def pass_link(request: Request, code: str) -> str:
+    return f"{_base_url(request)}/p/{code}"
+
+
+def _get_by_code(db: Session, code: str) -> TrainingPass | None:
+    return db.query(TrainingPass).filter_by(code=code).first()
+
+
+def _extract_code(scanned: str) -> str:
+    """Accept the full link from the QR (…/p/<code>) or just the code."""
+
+    scanned = (scanned or "").strip()
+    match = re.search(r"/p/([A-Za-z0-9_-]+)", scanned)
+    return match.group(1) if match else scanned
+
+
+def _serialize(p: TrainingPass, request: Request) -> dict:
+    link = pass_link(request, p.code)
+    return {
+        "id": p.id,
+        "code": p.code,
+        "name": p.name,
+        "phone": p.phone or "",
+        "package": p.package or "",
+        "package_label": PACKAGE_LABELS.get(p.package or "", p.package or ""),
+        "total_sessions": p.total_sessions,
+        "used": p.used,
+        "remaining": p.remaining,
+        "expired": p.expired,
+        "redeemed_dates": [r.local_date for r in p.redemptions],
+        "link": link,
+        "qr_url": f"/p/{p.code}/qr.svg",
+        "created_at": p.created_at.isoformat() if p.created_at else None,
+    }
+
+
+# ---------- Public pages (no login) ----------
+
+
+@router.get("/p/{code}")
+def public_pass_page(code: str, request: Request, db: Session = Depends(get_db)):
+    p = _get_by_code(db, code)
+    if not p:
+        return templates.TemplateResponse(request, "pass_public.html", {"p": None}, status_code=404)
+    boxes = []
+    for i in range(p.total_sessions):
+        boxes.append(p.redemptions[i].local_date if i < p.used else None)
+    return templates.TemplateResponse(
+        request,
+        "pass_public.html",
+        {"p": p, "boxes": boxes, "package_label": PACKAGE_LABELS.get(p.package or "", p.package or "")},
+    )
+
+
+@router.get("/p/{code}/qr.svg")
+def public_pass_qr(code: str, request: Request, db: Session = Depends(get_db)):
+    if not _get_by_code(db, code):
+        raise HTTPException(status_code=404, detail="Pass not found")
+    buf = io.BytesIO()
+    segno.make(pass_link(request, code), error="m").save(buf, kind="svg", scale=8, border=2)
+    return Response(buf.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+
+# ---------- Dashboard pages (login required by main.py middleware) ----------
+
+
+@router.get("/dashboard/passes")
+def passes_page(request: Request):
+    return templates.TemplateResponse(request, "passes.html", {"active_page": "passes", "packages": PACKAGES})
+
+
+@router.get("/dashboard/scan")
+def scan_page(request: Request):
+    return templates.TemplateResponse(request, "scan.html", {"active_page": "scan"})
+
+
+@router.get("/dashboard/passes/print")
+def print_passes(request: Request, ids: str = "", db: Session = Depends(get_db)):
+    wanted = [int(x) for x in ids.split(",") if x.strip().isdigit()]
+    query = db.query(TrainingPass)
+    passes = query.filter(TrainingPass.id.in_(wanted)).all() if wanted else query.order_by(TrainingPass.id.desc()).all()
+    return templates.TemplateResponse(
+        request, "pass_print.html", {"passes": passes, "labels": PACKAGE_LABELS}
+    )
+
+
+# ---------- JSON API ----------
+
+
+class PassIn(BaseModel):
+    name: str = Field(min_length=1, max_length=128)
+    phone: str = ""
+    package: str = ""
+    total_sessions: int = Field(default=DEFAULT_SESSIONS, ge=1, le=50)
+    notes: str = ""
+
+
+class BulkIn(BaseModel):
+    # One trainee per line: "name, phone" (phone optional).
+    lines: str
+    package: str = ""
+    total_sessions: int = Field(default=DEFAULT_SESSIONS, ge=1, le=50)
+
+
+class RedeemIn(BaseModel):
+    scanned: str  # whatever the camera read: the pass link or the bare code
+
+
+def _create(db: Session, data: PassIn) -> TrainingPass:
+    p = TrainingPass(
+        code=_new_code(db),
+        name=data.name.strip(),
+        phone=_digits(data.phone) or None,
+        package=data.package.strip() or None,
+        total_sessions=data.total_sessions,
+        notes=data.notes.strip() or None,
+    )
+    db.add(p)
+    return p
+
+
+@router.get("/api/passes")
+def list_passes(request: Request, db: Session = Depends(get_db)):
+    passes = db.query(TrainingPass).order_by(TrainingPass.id.desc()).all()
+    return [_serialize(p, request) for p in passes]
+
+
+@router.post("/api/passes")
+def create_pass(data: PassIn, request: Request, db: Session = Depends(get_db)):
+    p = _create(db, data)
+    db.commit()
+    db.refresh(p)
+    return _serialize(p, request)
+
+
+@router.post("/api/passes/bulk")
+def create_passes_bulk(data: BulkIn, request: Request, db: Session = Depends(get_db)):
+    created = []
+    for raw in data.lines.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        # "name, phone": split on a comma, Arabic comma or tab (names may contain spaces).
+        parts = re.split(r"[,\t،]", line)
+        name = parts[0].strip()
+        phone = parts[1].strip() if len(parts) > 1 else ""
+        if not name:
+            continue
+        created.append(
+            _create(db, PassIn(name=name[:128], phone=phone, package=data.package, total_sessions=data.total_sessions))
+        )
+    if not created:
+        raise HTTPException(status_code=400, detail="Write at least one name, one trainee per line.")
+    db.commit()
+    for p in created:
+        db.refresh(p)
+    return [_serialize(p, request) for p in created]
+
+
+@router.post("/api/passes/redeem")
+def redeem(data: RedeemIn, request: Request, db: Session = Depends(get_db)):
+    """Use one session on the scanned pass.
+
+    Returns a `result` the scanner shows in colour:
+      redeemed       one session used now
+      already_today  this pass was already used today, nothing changed
+                     (stops a double scan from eating two sessions)
+      expired        no sessions left
+      not_found      not one of our QR codes
+    """
+
+    code = _extract_code(data.scanned)
+    p = _get_by_code(db, code) if code else None
+    if not p:
+        return {"result": "not_found", "pass": None}
+
+    today = business_now().date().isoformat()
+    if p.expired:
+        return {"result": "expired", "pass": _serialize(p, request)}
+    if any(r.local_date == today for r in p.redemptions):
+        return {"result": "already_today", "pass": _serialize(p, request)}
+
+    p.redemptions.append(PassRedemption(redeemed_at=datetime.utcnow(), local_date=today))
+    db.commit()
+    db.refresh(p)
+    return {"result": "redeemed", "pass": _serialize(p, request)}
+
+
+@router.post("/api/passes/{pass_id}/undo")
+def undo_last(pass_id: int, request: Request, db: Session = Depends(get_db)):
+    """Give back the last used session (for a scan made by mistake)."""
+
+    p = db.get(TrainingPass, pass_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Pass not found")
+    if p.redemptions:
+        db.delete(p.redemptions[-1])
+        db.commit()
+        db.refresh(p)
+    return _serialize(p, request)
+
+
+@router.delete("/api/passes/{pass_id}", status_code=204)
+def delete_pass(pass_id: int, db: Session = Depends(get_db)):
+    p = db.get(TrainingPass, pass_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Pass not found")
+    db.delete(p)
+    db.commit()
+    return None

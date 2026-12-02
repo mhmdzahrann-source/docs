@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QR cards · Khayal</title>
+  <link rel="stylesheet" href="/static/css/pass.css" />
+</head>
+<body>
+  <div class="print-bar"><button onclick="window.print()">🖨️ اطبع</button> · {{ passes|length }} كارت</div>
+  <div class="cards">
+    {% for p in passes %}
+      <div class="card">
+        <div class="card-name"><bdi>{{ p.name }}</bdi></div>
+        <img src="/p/{{ p.code }}/qr.svg" alt="QR" />
+        <div class="card-sub">{{ labels.get(p.package or '', p.package or '') }}</div>
+        <div class="card-sub">{{ p.total_sessions }} سيشن · خيال</div>
+      </div>
+    {% endfor %}
+  </div>
+</body>
+</html>

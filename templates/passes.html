@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Trainee passes{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>Trainee passes</h1>
+  <p class="subtitle">Every trainee gets a QR code worth 4 sessions. Each scan on <a href="/dashboard/scan"><u>Scan QR</u></a> uses one session (one per day); after the last one the QR code is expired.</p>
+</header>
+
+<section class="card">
+  <h2>New passes</h2>
+  <div class="field-row">
+    <div class="field">
+      <label for="pass-package">Package</label>
+      <select id="pass-package">
+        <option value="">—</option>
+        {% for key, label, sessions in packages %}
+          <option value="{{ key }}" data-sessions="{{ sessions }}">{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="pass-sessions">Sessions</label>
+      <input type="number" id="pass-sessions" value="4" min="1" max="50" />
+    </div>
+  </div>
+  <div class="field">
+    <label for="pass-lines">Trainees, one per line: name, phone</label>
+    <textarea id="pass-lines" rows="5" placeholder="محمد أحمد, 01012345678&#10;Sara Ali, 01198765432&#10;يوسف"></textarea>
+    <p class="hint">Phone is optional. It is only used for the "Send on WhatsApp" button.</p>
+  </div>
+  <button class="btn btn-primary" id="create-passes">Create QR codes</button>
+</section>
+
+<div class="filter-row" style="margin-bottom:12px">
+  <button class="btn btn-filter active" data-filter="active">Active</button>
+  <button class="btn btn-filter" data-filter="expired">Expired</button>
+  <button class="btn btn-filter" data-filter="">All</button>
+  <a class="btn btn-filter" id="print-link" href="/dashboard/passes/print" target="_blank">🖨️ Print cards</a>
+</div>
+
+<section id="pass-list" class="campaign-list">
+  <p class="empty-state">Loading passes...</p>
+</section>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/passes.js"></script>
+{% endblock %}
