@@ -23,13 +23,36 @@
         <select name="package" required>
           <option value="">اختار…</option>
           {% for key, label, sessions in packages %}
-            <option value="{{ key }}" {{ 'selected' if form.get('package') == key else '' }}>{{ label }}</option>
+            <option value="{{ key }}" data-sessions="{{ sessions }}" {{ 'selected' if form.get('package') == key else '' }}>{{ label }}</option>
           {% endfor %}
         </select>
+      </label>
+      <label>خدت كام سيشن من الباكدج دي قبل كده؟
+        <select name="already_taken" id="already_taken" data-selected="{{ form.get('already_taken', 0) }}"></select>
       </label>
       <button type="submit">سجّل</button>
     </form>
     <p class="muted small">لو سجلت قبل كده، اكتب نفس الرقم وهيرجعك للـ QR بتاعك.</p>
   </main>
+  <script>
+    // Options 0 … (sessions - 1) for the chosen package, e.g. 4 sessions → 0, 1, 2, 3.
+    const pkg = document.querySelector("select[name=package]");
+    const taken = document.getElementById("already_taken");
+    function fill() {
+      const opt = pkg.selectedOptions[0];
+      const total = Number((opt && opt.dataset.sessions) || 4);
+      const keep = Number(taken.value || taken.dataset.selected || 0);
+      taken.innerHTML = "";
+      for (let i = 0; i < total; i++) {
+        const o = document.createElement("option");
+        o.value = i;
+        o.textContent = i === 0 ? "لسه ما خدتش (جديد)" : `${i} — فاضلي ${total - i}`;
+        if (i === keep && keep < total) o.selected = true;
+        taken.appendChild(o);
+      }
+    }
+    pkg.addEventListener("change", fill);
+    fill();
+  </script>
 </body>
 </html>

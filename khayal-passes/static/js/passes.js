@@ -49,7 +49,7 @@ function render() {
           <div class="campaign-keywords">${dots} &nbsp; ${p.remaining} of ${p.total_sessions} left</div>
           <div class="campaign-post-id">
             ${p.phone ? `${escapeHtml(p.phone)} · ` : ""}
-            ${p.redeemed_dates.length ? "Used: " + p.redeemed_dates.map(escapeHtml).join(", ") : "Not used yet"}
+            ${p.prior_used ? `${p.prior_used} before sign-up · ` : ""}${p.redeemed_dates.length ? "Scanned: " + p.redeemed_dates.map(escapeHtml).join(", ") : "No scans yet"}
           </div>
         </div>
         ${

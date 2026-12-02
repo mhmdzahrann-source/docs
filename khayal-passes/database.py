@@ -41,3 +41,5 @@ def _add_missing_columns():
             conn.execute(text("ALTER TABLE training_passes ADD COLUMN approved BOOLEAN NOT NULL DEFAULT 1"))
         if "self_registered" not in have:
             conn.execute(text("ALTER TABLE training_passes ADD COLUMN self_registered BOOLEAN NOT NULL DEFAULT 0"))
+        if "prior_used" not in have:
+            conn.execute(text("ALTER TABLE training_passes ADD COLUMN prior_used INTEGER NOT NULL DEFAULT 0"))

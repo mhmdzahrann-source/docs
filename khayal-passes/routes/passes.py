@@ -108,6 +108,7 @@ def _serialize(p: TrainingPass, request: Request) -> dict:
         "approved": bool(p.approved),
         "self_registered": bool(p.self_registered),
         "redeemed_dates": [r.local_date for r in p.redemptions],
+        "prior_used": p.prior_used or 0,
         "link": link,
         "qr_url": f"/p/{p.code}/qr.svg",
         "created_at": p.created_at.isoformat() if p.created_at else None,
@@ -124,7 +125,12 @@ def public_pass_page(code: str, request: Request, db: Session = Depends(get_db))
         return templates.TemplateResponse(request, "pass_public.html", {"p": None}, status_code=404)
     boxes = []
     for i in range(p.total_sessions):
-        boxes.append(p.redemptions[i].local_date if i < p.used else None)
+        if i < (p.prior_used or 0):
+            boxes.append("قبل كده")
+        elif i < p.used:
+            boxes.append(p.redemptions[i - (p.prior_used or 0)].local_date)
+        else:
+            boxes.append(None)
     return templates.TemplateResponse(
         request,
         "pass_public.html",
@@ -155,9 +161,11 @@ def join_submit(
     name: str = Form(""),
     phone: str = Form(""),
     package: str = Form(""),
+    already_taken: str = Form("0"),
     db: Session = Depends(get_db),
 ):
     name, digits = name.strip()[:128], _digits(phone)
+    already_taken = int(already_taken) if already_taken.strip().isdigit() else 0
     error = None
     if not name:
         error = "اكتب اسمك"
@@ -165,8 +173,10 @@ def join_submit(
         error = "اكتب رقم موبايل صحيح"
     elif package not in PACKAGE_SESSIONS:
         error = "اختار الباكدج"
+    elif not 0 <= already_taken < PACKAGE_SESSIONS[package]:
+        error = "عدد السيشنز اللي خدتها مش مظبوط"
     if error:
-        form = {"name": name, "phone": phone, "package": package}
+        form = {"name": name, "phone": phone, "package": package, "already_taken": already_taken}
         return templates.TemplateResponse(
             request, "join.html", {"packages": PACKAGES, "error": error, "form": form}, status_code=400
         )
@@ -185,6 +195,7 @@ def join_submit(
         total_sessions=PACKAGE_SESSIONS[package],
         approved=False,
         self_registered=True,
+        prior_used=already_taken,
     )
     db.add(p)
     db.commit()
@@ -287,11 +298,13 @@ def create_passes_bulk(data: BulkIn, request: Request, db: Session = Depends(get
         parts = re.split(r"[,\t،]", line)
         name = parts[0].strip()
         phone = parts[1].strip() if len(parts) > 1 else ""
+        taken = parts[2].strip() if len(parts) > 2 else ""
         if not name:
             continue
-        created.append(
-            _create(db, PassIn(name=name[:128], phone=phone, package=data.package, total_sessions=data.total_sessions))
-        )
+        p = _create(db, PassIn(name=name[:128], phone=phone, package=data.package, total_sessions=data.total_sessions))
+        if taken.isdigit():
+            p.prior_used = min(int(taken), data.total_sessions)
+        created.append(p)
     if not created:
         raise HTTPException(status_code=400, detail="Write at least one name, one trainee per line.")
     db.commit()

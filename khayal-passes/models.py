@@ -28,6 +28,8 @@ class TrainingPass(Base):
     # Self-registered passes wait for the coach to confirm payment before a scan counts.
     approved = Column(Boolean, nullable=False, default=True, server_default="1")
     self_registered = Column(Boolean, nullable=False, default=False, server_default="0")
+    # Sessions already taken before this pass existed (told at sign-up).
+    prior_used = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, default=datetime.utcnow)
 
     redemptions = relationship(
@@ -36,7 +38,7 @@ class TrainingPass(Base):
 
     @property
     def used(self) -> int:
-        return len(self.redemptions)
+        return (self.prior_used or 0) + len(self.redemptions)
 
     @property
     def remaining(self) -> int:
