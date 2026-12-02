@@ -340,3 +340,7 @@ select, input[type="number"] {
 .dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-muted); }
 .dot-on { background: var(--accent); border-color: var(--accent); }
 .btn-sm { padding: 6px 10px; font-size: 12px; }
+.ov-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.ov-header .subtitle { width: 100%; }
+.row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.btn-danger.btn-sm { padding: 5px 9px; }

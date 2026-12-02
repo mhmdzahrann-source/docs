@@ -82,7 +82,8 @@ function render() {
         <td>${escapeHtml(p.last_visit || (p.prior_used ? "before app" : "—"))}</td>
         <td>${escapeHtml((p.created_at || "").slice(0, 10))}</td>
         <td><span class="badge ${cls}">${label}</span></td>
-        <td>${!p.approved ? `<button class="btn btn-primary btn-sm" data-approve="${p.id}">Paid ✓</button>` : ""}</td>
+        <td><div class="row-actions">${!p.approved ? `<button class="btn btn-primary btn-sm" data-approve="${p.id}">Paid ✓</button>` : ""}
+            <button class="btn btn-danger btn-sm" data-delete="${p.id}" data-name="${escapeHtml(p.name)}">Delete</button></div></td>
       </tr>`;
     })
     .join("");
@@ -109,11 +110,17 @@ document.querySelectorAll("th[data-sort]").forEach((th) =>
 );
 
 body.addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-approve]");
+  const btn = e.target.closest("[data-approve], [data-delete]");
   if (!btn) return;
   try {
-    await apiFetch(`/api/passes/${btn.dataset.approve}/approve`, { method: "POST" });
-    showToast("Approved");
+    if (btn.dataset.delete) {
+      if (!confirm(`Delete ${btn.dataset.name}? Their QR code will stop working. This can't be undone.`)) return;
+      await apiFetch(`/api/passes/${btn.dataset.delete}`, { method: "DELETE" });
+      showToast("Deleted");
+    } else {
+      await apiFetch(`/api/passes/${btn.dataset.approve}/approve`, { method: "POST" });
+      showToast("Approved");
+    }
     await load();
   } catch (err) {
     showToast(err.message, true);
@@ -137,3 +144,44 @@ document.getElementById("ov-export").addEventListener("click", () => {
 
 load();
 setInterval(load, 30000); // keep it fresh while the coach scans
+
+// ---- Add trainee ----
+const modal = document.getElementById("add-modal");
+const addPkg = document.getElementById("add-package");
+const addTaken = document.getElementById("add-taken");
+function fillTaken() {
+  const total = Number(addPkg.selectedOptions[0].dataset.sessions || 4);
+  addTaken.innerHTML = Array.from({ length: total }, (_, i) => `<option value="${i}">${i === 0 ? "New (0)" : `${i} · ${total - i} left`}</option>`).join("");
+}
+addPkg.addEventListener("change", fillTaken);
+document.getElementById("ov-add").addEventListener("click", () => {
+  fillTaken();
+  modal.classList.remove("hidden");
+  document.getElementById("add-name").focus();
+});
+document.getElementById("add-close").addEventListener("click", () => modal.classList.add("hidden"));
+modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.add("hidden"); });
+document.getElementById("add-save").addEventListener("click", async () => {
+  const name = document.getElementById("add-name").value.trim();
+  if (!name) return showToast("Write the trainee's name", true);
+  try {
+    const p = await apiFetch("/api/passes", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        phone: document.getElementById("add-phone").value,
+        package: addPkg.value,
+        total_sessions: Number(addPkg.selectedOptions[0].dataset.sessions || 4),
+        already_taken: Number(addTaken.value || 0),
+      }),
+    });
+    modal.classList.add("hidden");
+    document.getElementById("add-name").value = "";
+    document.getElementById("add-phone").value = "";
+    showToast(`Added ${p.name}`);
+    await load();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});

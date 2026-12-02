@@ -255,6 +255,7 @@ class PassIn(BaseModel):
     package: str = ""
     total_sessions: int = Field(default=DEFAULT_SESSIONS, ge=1, le=50)
     notes: str = ""
+    already_taken: int = Field(default=0, ge=0, le=50)
 
 
 class BulkIn(BaseModel):
@@ -276,6 +277,7 @@ def _create(db: Session, data: PassIn) -> TrainingPass:
         package=data.package.strip() or None,
         total_sessions=data.total_sessions,
         notes=data.notes.strip() or None,
+        prior_used=min(data.already_taken, data.total_sessions),
     )
     db.add(p)
     return p
