@@ -28,7 +28,11 @@ function waLink(p) {
 }
 
 function render() {
-  const shown = passes.filter((p) => (filter === "active" ? !p.expired : filter === "expired" ? p.expired : true));
+  const shown = passes.filter((p) =>
+    filter === "active" ? !p.expired && p.approved : filter === "waiting" ? !p.approved : filter === "expired" ? p.expired : true
+  );
+  const waiting = passes.filter((p) => !p.approved).length;
+  document.getElementById("waiting-count").textContent = waiting ? ` (${waiting})` : "";
   printLink.href = "/dashboard/passes/print" + (shown.length ? "?ids=" + shown.map((p) => p.id).join(",") : "");
   if (!shown.length) {
     listEl.innerHTML = `<p class="empty-state">No ${filter} passes.</p>`;
@@ -41,15 +45,20 @@ function render() {
       <div class="campaign-card reservation-card pass-card">
         <img class="campaign-thumb" src="${escapeHtml(p.qr_url)}" alt="QR" style="background:#fff" />
         <div class="campaign-main">
-          <div><strong><bdi>${escapeHtml(p.name)}</bdi></strong>${p.package_label ? " · " + escapeHtml(p.package_label) : ""}</div>
+          <div><strong><bdi>${escapeHtml(p.name)}</bdi></strong>${p.self_registered ? " · 📝 signed up online" : ""}${p.package_label ? " · " + escapeHtml(p.package_label) : ""}</div>
           <div class="campaign-keywords">${dots} &nbsp; ${p.remaining} of ${p.total_sessions} left</div>
           <div class="campaign-post-id">
             ${p.phone ? `${escapeHtml(p.phone)} · ` : ""}
             ${p.redeemed_dates.length ? "Used: " + p.redeemed_dates.map(escapeHtml).join(", ") : "Not used yet"}
           </div>
         </div>
-        <span class="badge ${p.expired ? "badge-inactive" : "badge-active"}">${p.expired ? "expired" : "active"}</span>
+        ${
+          !p.approved
+            ? `<span class="badge badge-pending">not paid yet</span>`
+            : `<span class="badge ${p.expired ? "badge-inactive" : "badge-active"}">${p.expired ? "expired" : "active"}</span>`
+        }
         <div class="reservation-actions">
+          ${!p.approved ? `<button class="btn btn-primary" data-approve="${p.id}">Paid ✓ Approve</button>` : ""}
           <a class="btn btn-filter" href="${escapeHtml(p.link)}" target="_blank" rel="noopener">Open</a>
           <button class="btn btn-filter" data-copy="${escapeHtml(p.link)}">Copy link</button>
           ${p.phone ? `<a class="btn btn-filter" href="${escapeHtml(waLink(p))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
@@ -108,7 +117,11 @@ listEl.addEventListener("click", async (event) => {
   const target = event.target.closest("button");
   if (!target) return;
   try {
-    if (target.dataset.copy) {
+    if (target.dataset.approve) {
+      await apiFetch(`/api/passes/${target.dataset.approve}/approve`, { method: "POST" });
+      showToast("Approved");
+      await load();
+    } else if (target.dataset.copy) {
       await navigator.clipboard.writeText(target.dataset.copy);
       showToast("Link copied");
     } else if (target.dataset.undo) {
@@ -128,3 +141,8 @@ listEl.addEventListener("click", async (event) => {
 });
 
 load();
+
+document.getElementById("copy-join").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(document.getElementById("join-link").value);
+  showToast("Sign-up link copied");
+});

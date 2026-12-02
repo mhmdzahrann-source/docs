@@ -37,3 +37,11 @@ body {
   .print-bar { display: none; }
   .cards { grid-template-columns: repeat(3, 1fr); }
 }
+
+/* Self sign-up */
+.join-form { text-align: right; margin-top: 20px; display: flex; flex-direction: column; gap: 14px; }
+.join-form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.join-form input, .join-form select { font-size: 17px; padding: 12px; border: 1px solid #d8cfc2; border-radius: 10px; background: #fff; font-family: inherit; }
+.join-form button { font-size: 18px; font-weight: 700; padding: 14px; border: none; border-radius: 12px; background: #8a5a2b; color: #fff; cursor: pointer; }
+.form-error { background: #fdecea; color: #c0392b; border-radius: 10px; padding: 10px; margin-top: 12px; font-weight: 600; }
+.pending { background: #fff4d6; color: #8a6100; border-radius: 10px; padding: 10px; margin-top: 12px; font-weight: 600; }

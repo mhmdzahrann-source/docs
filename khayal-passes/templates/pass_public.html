@@ -16,6 +16,8 @@
     {% else %}
       <h1><bdi>{{ p.name }}</bdi></h1>
       {% if package_label %}<div class="muted">{{ package_label }}</div>{% endif %}
+      {% if not p.approved %}<div class="pending">⏳ مستني الكوتش يأكد الدفع. وريه الكود أول مرة تيجي.</div>{% endif %}
+      <p class="muted small" style="margin-top:8px">احفظ اللينك ده أو خد سكرين شوت للكود.</p>
 
       <div class="qr-wrap {{ 'is-expired' if p.expired else '' }}">
         <img src="/p/{{ p.code }}/qr.svg" alt="QR code" width="260" height="260" />

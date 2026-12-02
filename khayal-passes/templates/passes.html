@@ -7,6 +7,16 @@
 </header>
 
 <section class="card">
+  <h2>Sign-up link for trainees</h2>
+  <p class="hint" style="margin:0 0 10px">Share this link (or print its QR). Trainees fill in name, phone and package and get their QR code straight away. Their first scan waits until you tap <b>Paid ✓ Approve</b>.</p>
+  <div class="field-row" style="align-items:center">
+    <input type="text" id="join-link" readonly value="{{ join_link }}" />
+    <button class="btn btn-filter" id="copy-join">Copy</button>
+    <a class="btn btn-filter" href="/join/qr.svg" target="_blank">QR</a>
+  </div>
+</section>
+
+<section class="card">
   <h2>New passes</h2>
   <div class="field-row">
     <div class="field">
@@ -33,6 +43,7 @@
 
 <div class="filter-row" style="margin-bottom:12px">
   <button class="btn btn-filter active" data-filter="active">Active</button>
+  <button class="btn btn-filter" data-filter="waiting">Not paid yet<span id="waiting-count"></span></button>
   <button class="btn btn-filter" data-filter="expired">Expired</button>
   <button class="btn btn-filter" data-filter="">All</button>
   <a class="btn btn-filter" id="print-link" href="/dashboard/passes/print" target="_blank">🖨️ Print cards</a>

@@ -19,8 +19,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import segno
-from fastapi import APIRouter, Depends, HTTPException, Request
-from fastapi.responses import Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
+from fastapi.responses import RedirectResponse, Response
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
@@ -105,6 +105,8 @@ def _serialize(p: TrainingPass, request: Request) -> dict:
         "used": p.used,
         "remaining": p.remaining,
         "expired": p.expired,
+        "approved": bool(p.approved),
+        "self_registered": bool(p.self_registered),
         "redeemed_dates": [r.local_date for r in p.redemptions],
         "link": link,
         "qr_url": f"/p/{p.code}/qr.svg",
@@ -130,6 +132,65 @@ def public_pass_page(code: str, request: Request, db: Session = Depends(get_db))
     )
 
 
+# ---------- Self sign-up (public) ----------
+
+PACKAGE_SESSIONS = {key: sessions for key, _, sessions in PACKAGES}
+
+
+@router.get("/join/qr.svg")
+def join_qr(request: Request):
+    buf = io.BytesIO()
+    segno.make(f"{_base_url(request)}/join", error="m").save(buf, kind="svg", scale=10, border=2)
+    return Response(buf.getvalue(), media_type="image/svg+xml")
+
+
+@router.get("/join")
+def join_page(request: Request):
+    return templates.TemplateResponse(request, "join.html", {"packages": PACKAGES, "error": None, "form": {}})
+
+
+@router.post("/join")
+def join_submit(
+    request: Request,
+    name: str = Form(""),
+    phone: str = Form(""),
+    package: str = Form(""),
+    db: Session = Depends(get_db),
+):
+    name, digits = name.strip()[:128], _digits(phone)
+    error = None
+    if not name:
+        error = "اكتب اسمك"
+    elif not 10 <= len(digits) <= 15:
+        error = "اكتب رقم موبايل صحيح"
+    elif package not in PACKAGE_SESSIONS:
+        error = "اختار الباكدج"
+    if error:
+        form = {"name": name, "phone": phone, "package": package}
+        return templates.TemplateResponse(
+            request, "join.html", {"packages": PACKAGES, "error": error, "form": form}, status_code=400
+        )
+
+    # Same phone with a pass that still has sessions: send them back to it
+    # instead of making a second one (also how a trainee finds a lost link).
+    for existing in db.query(TrainingPass).filter_by(phone=digits).order_by(TrainingPass.id.desc()).all():
+        if not existing.expired:
+            return RedirectResponse(f"/p/{existing.code}", status_code=303)
+
+    p = TrainingPass(
+        code=_new_code(db),
+        name=name,
+        phone=digits,
+        package=package,
+        total_sessions=PACKAGE_SESSIONS[package],
+        approved=False,
+        self_registered=True,
+    )
+    db.add(p)
+    db.commit()
+    return RedirectResponse(f"/p/{p.code}", status_code=303)
+
+
 @router.get("/p/{code}/qr.svg")
 def public_pass_qr(code: str, request: Request, db: Session = Depends(get_db)):
     if not _get_by_code(db, code):
@@ -144,7 +205,11 @@ def public_pass_qr(code: str, request: Request, db: Session = Depends(get_db)):
 
 @router.get("/dashboard/passes")
 def passes_page(request: Request):
-    return templates.TemplateResponse(request, "passes.html", {"active_page": "passes", "packages": PACKAGES})
+    return templates.TemplateResponse(
+        request,
+        "passes.html",
+        {"active_page": "passes", "packages": PACKAGES, "join_link": f"{_base_url(request)}/join"},
+    )
 
 
 @router.get("/dashboard/scan")
@@ -244,6 +309,7 @@ def redeem(data: RedeemIn, request: Request, db: Session = Depends(get_db)):
       already_today  this pass was already used today, nothing changed
                      (stops a double scan from eating two sessions)
       expired        no sessions left
+      not_approved   signed up alone, coach hasn't confirmed payment yet
       not_found      not one of our QR codes
     """
 
@@ -255,6 +321,8 @@ def redeem(data: RedeemIn, request: Request, db: Session = Depends(get_db)):
     today = business_now().date().isoformat()
     if p.expired:
         return {"result": "expired", "pass": _serialize(p, request)}
+    if not p.approved:
+        return {"result": "not_approved", "pass": _serialize(p, request)}
     if any(r.local_date == today for r in p.redemptions):
         return {"result": "already_today", "pass": _serialize(p, request)}
 
@@ -262,6 +330,19 @@ def redeem(data: RedeemIn, request: Request, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(p)
     return {"result": "redeemed", "pass": _serialize(p, request)}
+
+
+@router.post("/api/passes/{pass_id}/approve")
+def approve(pass_id: int, request: Request, db: Session = Depends(get_db)):
+    """Coach confirms a self-registered trainee has paid."""
+
+    p = db.get(TrainingPass, pass_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Pass not found")
+    p.approved = True
+    db.commit()
+    db.refresh(p)
+    return _serialize(p, request)
 
 
 @router.post("/api/passes/{pass_id}/undo")

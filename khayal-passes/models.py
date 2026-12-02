@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from database import Base
@@ -25,6 +25,9 @@ class TrainingPass(Base):
     package = Column(String(64), nullable=True)
     total_sessions = Column(Integer, nullable=False, default=4)
     notes = Column(Text, nullable=True)
+    # Self-registered passes wait for the coach to confirm payment before a scan counts.
+    approved = Column(Boolean, nullable=False, default=True, server_default="1")
+    self_registered = Column(Boolean, nullable=False, default=False, server_default="0")
     created_at = Column(DateTime, default=datetime.utcnow)
 
     redemptions = relationship(

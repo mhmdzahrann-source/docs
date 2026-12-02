@@ -35,6 +35,7 @@ function showResult(data) {
     redeemed: ["scan-ok", "✅ Session used"],
     already_today: ["scan-warn", "⚠️ Already used today, nothing taken"],
     expired: ["scan-bad", "⛔ Expired: no sessions left"],
+    not_approved: ["scan-warn", "💳 Signed up online, payment not confirmed yet"],
     not_found: ["scan-bad", "❌ Not a Khayal pass"],
   };
   const [cls, msg] = MESSAGES[data.result] || ["scan-bad", data.result];
@@ -45,9 +46,25 @@ function showResult(data) {
       p
         ? `<div class="scan-name"><bdi>${escapeHtml(p.name)}</bdi></div>
            ${p.package_label ? `<div class="hint">${escapeHtml(p.package_label)}</div>` : ""}
-           <div class="scan-left">${p.remaining} of ${p.total_sessions} sessions left</div>`
+           <div class="scan-left">${p.remaining} of ${p.total_sessions} sessions left</div>
+           ${p.phone ? `<div class="hint">${escapeHtml(p.phone)}</div>` : ""}
+           ${
+             data.result === "not_approved"
+               ? `<button class="btn btn-primary" style="margin-top:12px" id="approve-btn" data-id="${p.id}" data-code="${escapeHtml(p.code)}">Paid ✓ approve and use today's session</button>`
+               : ""
+           }`
         : ""
     }`;
+  const approveBtn = document.getElementById("approve-btn");
+  if (approveBtn)
+    approveBtn.addEventListener("click", async () => {
+      try {
+        await apiFetch(`/api/passes/${approveBtn.dataset.id}/approve`, { method: "POST" });
+        redeem(approveBtn.dataset.code);
+      } catch (e) {
+        showToast(e.message, true);
+      }
+    });
   beep(data.result === "redeemed");
 }
 

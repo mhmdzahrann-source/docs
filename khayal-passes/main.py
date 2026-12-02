@@ -21,9 +21,9 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 DASHBOARD_USERNAME = os.getenv("DASHBOARD_USERNAME", "admin")
 DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "")
 
-# Trainees open their own pass (/p/<secret code>) without a password.
+# Trainees sign up (/join) and open their own pass (/p/<secret code>) without a password.
 # Creating passes and scanning need the dashboard login.
-PUBLIC_PREFIXES = ("/p/", "/health", "/static/")
+PUBLIC_PREFIXES = ("/p/", "/join", "/health", "/static/")
 
 
 def _credentials_ok(header: str | None) -> bool:
