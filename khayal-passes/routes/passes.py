@@ -16,6 +16,7 @@ import os
 import re
 import secrets
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import segno
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -26,12 +27,17 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models import PassRedemption, TrainingPass
-from routes.whatsapp_webhook import business_now
 
 router = APIRouter()
 templates = Jinja2Templates(directory="templates")
 
 DEFAULT_SESSIONS = 4
+
+
+def business_now() -> datetime:
+    """Current wall-clock time in Cairo (or BUSINESS_TIMEZONE), naive."""
+
+    return datetime.now(ZoneInfo(os.getenv("BUSINESS_TIMEZONE", "Africa/Cairo"))).replace(tzinfo=None)
 
 # Packages offered in the dashboard form (free text is allowed too).
 PACKAGES = [

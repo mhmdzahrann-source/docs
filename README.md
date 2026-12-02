@@ -357,16 +357,6 @@ settings on first boot (the dashboard is authoritative afterwards).
 `BUSINESS_TIMEZONE` (default `Africa/Cairo`)
 decides what "today"/"tomorrow" mean and which times have already passed.
 
-## Trainee QR passes (4 sessions)
-
-Every trainee gets a QR code worth 4 sessions (8 for the Madinaty 8 package).
-
-1. **Create passes** at `/dashboard/passes`: pick the package and paste one trainee per line (`name, phone`). Each gets a private link `/p/<code>` showing their QR code and four boxes. Send it with the **WhatsApp** button or print cards with **Print cards**.
-2. **Scan** at `/dashboard/scan` (needs the dashboard login, and https for the camera). Each scan uses one session and shows the trainee's name and how many are left. A second scan on the same day uses nothing. After the last session the pass shows as expired.
-3. **Undo last** on a pass gives back a session scanned by mistake.
-
-Set `PUBLIC_BASE_URL` to your public https address so the QR codes always point to it.
-
 ## Deployment
 
 ### Docker

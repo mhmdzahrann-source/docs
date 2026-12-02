@@ -9,7 +9,7 @@ from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
 from database import SessionLocal, init_db
-from routes import api, dashboard, passes, webhook, whatsapp_api, whatsapp_webhook
+from routes import api, dashboard, webhook, whatsapp_api, whatsapp_webhook
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
@@ -22,9 +22,7 @@ DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "")
 
 # Meta must reach the webhooks and hosts must reach /health without a
 # password; webhooks are protected by their signature check instead.
-# /p/ is a trainee's own pass page (read-only, reached by its secret code);
-# using a session needs the dashboard login (/dashboard/scan, /api/passes).
-PUBLIC_PREFIXES = ("/webhook/", "/health", "/static/", "/p/")
+PUBLIC_PREFIXES = ("/webhook/", "/health", "/static/")
 
 
 def _credentials_ok(header: str | None) -> bool:
@@ -63,7 +61,6 @@ app.include_router(api.router)
 app.include_router(dashboard.router)
 app.include_router(whatsapp_webhook.router)
 app.include_router(whatsapp_api.router)
-app.include_router(passes.router)
 
 
 def _seed_config_from_env():
