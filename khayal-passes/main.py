@@ -55,7 +55,7 @@ app.include_router(passes.router)
 
 @app.get("/")
 def root():
-    return RedirectResponse("/dashboard/passes")
+    return RedirectResponse("/dashboard/overview")
 
 
 @app.get("/health")

@@ -315,3 +315,28 @@ select, input[type="number"] {
 .scan-bad { background: rgba(255, 92, 114, 0.15); border: 2px solid var(--danger); }
 .scan-manual { display: flex; gap: 8px; max-width: 480px; margin-top: 12px; }
 .pass-card .reservation-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+
+/* Overview dashboard */
+.content:has(.ov-table) { max-width: 1200px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px 16px; }
+.stat-n { font-size: 28px; font-weight: 800; }
+.stat-l { font-size: 13px; color: var(--text-muted); }
+.ov-tools { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.ov-tools input { flex: 2; min-width: 180px; }
+.ov-tools select { flex: 1; min-width: 140px; width: auto; }
+.ov-table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.ov-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.ov-table th { text-align: left; font-size: 12px; color: var(--text-muted); font-weight: 600; padding: 10px 12px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.ov-table th[data-sort] { cursor: pointer; }
+.ov-table th[data-sort]:hover { color: var(--text); }
+.ov-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; white-space: nowrap; }
+.ov-table tr:last-child td { border-bottom: none; }
+.ov-table a:hover { text-decoration: underline; }
+.left-cell { font-size: 22px; font-weight: 800; color: var(--success); }
+.left-low { color: #ffb800; }
+.left-zero { color: var(--text-muted); }
+.dots { display: flex; gap: 3px; margin-top: 4px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--text-muted); }
+.dot-on { background: var(--accent); border-color: var(--accent); }
+.btn-sm { padding: 6px 10px; font-size: 12px; }

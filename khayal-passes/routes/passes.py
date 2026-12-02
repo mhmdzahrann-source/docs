@@ -109,6 +109,7 @@ def _serialize(p: TrainingPass, request: Request) -> dict:
         "self_registered": bool(p.self_registered),
         "redeemed_dates": [r.local_date for r in p.redemptions],
         "prior_used": p.prior_used or 0,
+        "last_visit": p.redemptions[-1].local_date if p.redemptions else None,
         "link": link,
         "qr_url": f"/p/{p.code}/qr.svg",
         "created_at": p.created_at.isoformat() if p.created_at else None,
@@ -220,6 +221,13 @@ def passes_page(request: Request):
         request,
         "passes.html",
         {"active_page": "passes", "packages": PACKAGES, "join_link": f"{_base_url(request)}/join"},
+    )
+
+
+@router.get("/dashboard/overview")
+def overview_page(request: Request):
+    return templates.TemplateResponse(
+        request, "overview.html", {"active_page": "overview", "packages": PACKAGES, "today": business_now().date().isoformat()}
     )
 
 

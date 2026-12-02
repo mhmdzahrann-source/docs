@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>Trainees</h1>
+  <p class="subtitle">Everyone registered and how many sessions each one has left.</p>
+</header>
+
+<section class="stats" id="stats"></section>
+
+<div class="ov-tools">
+  <input type="text" id="ov-search" placeholder="Search name or phone…" />
+  <select id="ov-package">
+    <option value="">All packages</option>
+    {% for key, label, sessions in packages %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+  </select>
+  <select id="ov-status">
+    <option value="">All statuses</option>
+    <option value="active">Active</option>
+    <option value="low">1 session left</option>
+    <option value="waiting">Not paid yet</option>
+    <option value="expired">Finished</option>
+  </select>
+  <button class="btn btn-filter" id="ov-export">⬇️ Excel (CSV)</button>
+</div>
+
+<div class="ov-table-wrap">
+  <table class="ov-table">
+    <thead>
+      <tr>
+        <th data-sort="name">Name</th>
+        <th>Phone</th>
+        <th data-sort="package_label">Package</th>
+        <th data-sort="used">Taken</th>
+        <th data-sort="remaining">Left</th>
+        <th data-sort="last_visit">Last visit</th>
+        <th data-sort="created_at">Registered</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="ov-body"><tr><td colspan="9" class="empty-state">Loading…</td></tr></tbody>
+  </table>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.TODAY = "{{ today }}";</script>
+<script src="/static/js/overview.js"></script>
+{% endblock %}
