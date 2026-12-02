@@ -1,0 +1,47 @@
+/* Trainee pass page and printable QR cards (light, phone-first). */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Roboto, Arial, sans-serif;
+  background: #f5f1ea;
+  color: #1d1a16;
+}
+.pass { max-width: 420px; margin: 0 auto; padding: 28px 20px 40px; text-align: center; }
+.pass-brand { font-weight: 700; color: #8a5a2b; margin-bottom: 18px; }
+.pass h1 { margin: 0 0 4px; font-size: 26px; }
+.muted { color: #6f665b; }
+.small { font-size: 13px; margin-top: 24px; }
+.qr-wrap { position: relative; background: #fff; border-radius: 16px; padding: 14px; margin: 20px auto; width: fit-content; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+.qr-wrap img { display: block; width: 260px; height: 260px; }
+.qr-wrap.is-expired img { opacity: .15; }
+.stamp { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 40px; font-weight: 800; color: #c0392b; transform: rotate(-12deg); }
+.left { font-size: 20px; margin: 8px 0 18px; }
+.left strong { font-size: 30px; color: #2e7d32; }
+.left-expired { color: #c0392b; font-weight: 700; }
+.boxes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.box { background: #fff; border: 2px dashed #d8cfc2; border-radius: 12px; padding: 12px 4px; }
+.box.used { background: #2e7d32; border: 2px solid #2e7d32; color: #fff; }
+.box-num { font-size: 22px; font-weight: 800; }
+.box-date { font-size: 11px; margin-top: 4px; direction: ltr; }
+
+/* Printable cards */
+.print-bar { padding: 16px; text-align: center; }
+.print-bar button { font-size: 16px; padding: 10px 20px; cursor: pointer; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; padding: 16px; }
+.card { background: #fff; border: 1px solid #ddd; border-radius: 12px; padding: 14px; text-align: center; break-inside: avoid; }
+.card img { width: 180px; height: 180px; }
+.card-name { font-weight: 700; font-size: 18px; }
+.card-sub { font-size: 13px; color: #6f665b; }
+@media print {
+  body { background: #fff; }
+  .print-bar { display: none; }
+  .cards { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* Self sign-up */
+.join-form { text-align: right; margin-top: 20px; display: flex; flex-direction: column; gap: 14px; }
+.join-form label { display: flex; flex-direction: column; gap: 6px; font-weight: 600; }
+.join-form input, .join-form select { font-size: 17px; padding: 12px; border: 1px solid #d8cfc2; border-radius: 10px; background: #fff; font-family: inherit; }
+.join-form button { font-size: 18px; font-weight: 700; padding: 14px; border: none; border-radius: 12px; background: #8a5a2b; color: #fff; cursor: pointer; }
+.form-error { background: #fdecea; color: #c0392b; border-radius: 10px; padding: 10px; margin-top: 12px; font-weight: 600; }
+.pending { background: #fff4d6; color: #8a6100; border-radius: 10px; padding: 10px; margin-top: 12px; font-weight: 600; }

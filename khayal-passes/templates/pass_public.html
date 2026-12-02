@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>{% if p %}{{ p.name }} · {% endif %}خيال</title>
+  <link rel="stylesheet" href="/static/css/pass.css" />
+</head>
+<body>
+  <main class="pass">
+    <div class="pass-brand">🐎 خيال · Khayal</div>
+    {% if not p %}
+      <h1>الكود ده مش موجود</h1>
+      <p class="muted">اتأكد من اللينك أو كلمنا.</p>
+    {% else %}
+      <h1><bdi>{{ p.name }}</bdi></h1>
+      {% if package_label %}<div class="muted">{{ package_label }}</div>{% endif %}
+      {% if not p.approved %}<div class="pending">⏳ مستني الكوتش يأكد الدفع. وريه الكود أول مرة تيجي.</div>{% endif %}
+      <p class="muted small" style="margin-top:8px">احفظ اللينك ده أو خد سكرين شوت للكود.</p>
+
+      <div class="qr-wrap {{ 'is-expired' if p.expired else '' }}">
+        <img src="/p/{{ p.code }}/qr.svg" alt="QR code" width="260" height="260" />
+        {% if p.expired %}<div class="stamp">منتهي</div>{% endif %}
+      </div>
+
+      <div class="left {{ 'left-expired' if p.expired else '' }}">
+        {% if p.expired %}
+          خلصت الـ {{ p.total_sessions }} سيشن
+        {% else %}
+          فاضل لك <strong>{{ p.remaining }}</strong> من {{ p.total_sessions }} سيشن
+        {% endif %}
+      </div>
+
+      <div class="boxes">
+        {% for d in boxes %}
+          <div class="box {{ 'used' if d else '' }}">
+            <div class="box-num">{{ loop.index }}</div>
+            <div class="box-date">{{ d if d else '—' }}</div>
+          </div>
+        {% endfor %}
+      </div>
+
+      <p class="muted small">وريه للكوتش أول ما توصل، وهو يعمله سكان.</p>
+    {% endif %}
+  </main>
+</body>
+</html>
