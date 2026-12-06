@@ -74,7 +74,7 @@ function render() {
       const [cls, label] = STATUS[statusOf(p)];
       return `<tr>
         <td><a href="${escapeHtml(p.link)}" target="_blank" rel="noopener"><strong><bdi>${escapeHtml(p.name)}</bdi></strong></a>
-            ${p.self_registered ? `<div class="hint">signed up online</div>` : ""}</td>
+            ${p.self_registered ? `<div class="hint">signed up online</div>` : ""}${p.renewals ? `<div class="hint">renewed ×${p.renewals}</div>` : ""}</td>
         <td dir="ltr">${p.phone ? `<a href="https://wa.me/${p.phone.startsWith("0") ? "20" + p.phone.slice(1) : p.phone}" target="_blank" rel="noopener">${escapeHtml(p.phone)}</a>` : "—"}</td>
         <td>${escapeHtml(p.package_label || "—")}</td>
         <td>${p.used} / ${p.total_sessions}<div class="dots">${dots(p)}</div></td>
@@ -83,6 +83,7 @@ function render() {
         <td>${escapeHtml((p.created_at || "").slice(0, 10))}</td>
         <td><span class="badge ${cls}">${label}</span></td>
         <td><div class="row-actions">${!p.approved ? `<button class="btn btn-primary btn-sm" data-approve="${p.id}">Paid ✓</button>` : ""}
+            <button class="btn btn-filter btn-sm" data-renew="${p.id}" data-name="${escapeHtml(p.name)}" data-package="${escapeHtml(p.package || "")}">↻ Renew</button>
             <button class="btn btn-danger btn-sm" data-delete="${p.id}" data-name="${escapeHtml(p.name)}">Delete</button></div></td>
       </tr>`;
     })
@@ -110,10 +111,13 @@ document.querySelectorAll("th[data-sort]").forEach((th) =>
 );
 
 body.addEventListener("click", async (e) => {
-  const btn = e.target.closest("[data-approve], [data-delete]");
+  const btn = e.target.closest("[data-approve], [data-delete], [data-renew]");
   if (!btn) return;
   try {
-    if (btn.dataset.delete) {
+    if (btn.dataset.renew) {
+      openRenew(btn.dataset.renew, btn.dataset.name, btn.dataset.package);
+      return;
+    } else if (btn.dataset.delete) {
       if (!confirm(`Delete ${btn.dataset.name}? Their QR code will stop working. This can't be undone.`)) return;
       await apiFetch(`/api/passes/${btn.dataset.delete}`, { method: "DELETE" });
       showToast("Deleted");
@@ -180,6 +184,33 @@ document.getElementById("add-save").addEventListener("click", async () => {
     document.getElementById("add-name").value = "";
     document.getElementById("add-phone").value = "";
     showToast(`Added ${p.name}`);
+    await load();
+  } catch (err) {
+    showToast(err.message, true);
+  }
+});
+
+// ---- Renew (same QR code, new package) ----
+const renewModal = document.getElementById("renew-modal");
+let renewId = null;
+function openRenew(id, name, pkg) {
+  renewId = id;
+  document.getElementById("renew-who").textContent = name;
+  const sel = document.getElementById("renew-package");
+  if (pkg && [...sel.options].some((o) => o.value === pkg)) sel.value = pkg;
+  renewModal.classList.remove("hidden");
+}
+document.getElementById("renew-close").addEventListener("click", () => renewModal.classList.add("hidden"));
+renewModal.addEventListener("click", (e) => { if (e.target === renewModal) renewModal.classList.add("hidden"); });
+document.getElementById("renew-save").addEventListener("click", async () => {
+  try {
+    const p = await apiFetch(`/api/passes/${renewId}/renew`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ package: document.getElementById("renew-package").value }),
+    });
+    renewModal.classList.add("hidden");
+    showToast(`Renewed ${p.name}: ${p.remaining} sessions, same QR code`);
     await load();
   } catch (err) {
     showToast(err.message, true);

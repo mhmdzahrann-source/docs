@@ -30,6 +30,9 @@ class TrainingPass(Base):
     self_registered = Column(Boolean, nullable=False, default=False, server_default="0")
     # Sessions already taken before this pass existed (told at sign-up).
     prior_used = Column(Integer, nullable=False, default=0, server_default="0")
+    # Renewals: scans before `cycle_start` belong to earlier packages (kept for history).
+    cycle_start = Column(Integer, nullable=False, default=0, server_default="0")
+    renewals = Column(Integer, nullable=False, default=0, server_default="0")
     created_at = Column(DateTime, default=datetime.utcnow)
 
     redemptions = relationship(
@@ -37,8 +40,13 @@ class TrainingPass(Base):
     )
 
     @property
+    def current_redemptions(self) -> list:
+        """Scans that belong to the current package (after the last renewal)."""
+        return self.redemptions[self.cycle_start or 0 :]
+
+    @property
     def used(self) -> int:
-        return (self.prior_used or 0) + len(self.redemptions)
+        return (self.prior_used or 0) + len(self.current_redemptions)
 
     @property
     def remaining(self) -> int:

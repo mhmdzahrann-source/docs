@@ -26,7 +26,7 @@
 
       <div class="left {{ 'left-expired' if p.expired else '' }}">
         {% if p.expired %}
-          خلصت الـ {{ p.total_sessions }} سيشن
+          خلصت الـ {{ p.total_sessions }} سيشن. عشان تجدد، كلم الكوتش أو سجل تاني بنفس رقمك من <a href="/join"><u>هنا</u></a>
         {% else %}
           فاضل لك <strong>{{ p.remaining }}</strong> من {{ p.total_sessions }} سيشن
         {% endif %}

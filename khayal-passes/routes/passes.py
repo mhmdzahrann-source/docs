@@ -107,7 +107,8 @@ def _serialize(p: TrainingPass, request: Request) -> dict:
         "expired": p.expired,
         "approved": bool(p.approved),
         "self_registered": bool(p.self_registered),
-        "redeemed_dates": [r.local_date for r in p.redemptions],
+        "redeemed_dates": [r.local_date for r in p.current_redemptions],
+        "renewals": p.renewals or 0,
         "prior_used": p.prior_used or 0,
         "last_visit": p.redemptions[-1].local_date if p.redemptions else None,
         "link": link,
@@ -129,7 +130,7 @@ def public_pass_page(code: str, request: Request, db: Session = Depends(get_db))
         if i < (p.prior_used or 0):
             boxes.append("قبل كده")
         elif i < p.used:
-            boxes.append(p.redemptions[i - (p.prior_used or 0)].local_date)
+            boxes.append(p.current_redemptions[i - (p.prior_used or 0)].local_date)
         else:
             boxes.append(None)
     return templates.TemplateResponse(
@@ -187,6 +188,15 @@ def join_submit(
     for existing in db.query(TrainingPass).filter_by(phone=digits).order_by(TrainingPass.id.desc()).all():
         if not existing.expired:
             return RedirectResponse(f"/p/{existing.code}", status_code=303)
+
+    # Finished their package before: renew the same pass (same QR code),
+    # waiting for the coach to confirm payment like a new sign-up.
+    finished = db.query(TrainingPass).filter_by(phone=digits).order_by(TrainingPass.id.desc()).first()
+    if finished:
+        _renew(finished, package, approved=False)
+        finished.name = name
+        db.commit()
+        return RedirectResponse(f"/p/{finished.code}", status_code=303)
 
     p = TrainingPass(
         code=_new_code(db),
@@ -368,6 +378,36 @@ def approve(pass_id: int, request: Request, db: Session = Depends(get_db)):
     return _serialize(p, request)
 
 
+def _renew(p: TrainingPass, package: str, approved: bool) -> None:
+    """Start a new package on the same pass: same QR code, fresh sessions."""
+
+    p.cycle_start = len(p.redemptions)
+    p.prior_used = 0
+    p.package = package or p.package
+    p.total_sessions = PACKAGE_SESSIONS.get(p.package or "", p.total_sessions)
+    p.approved = approved
+    p.renewals = (p.renewals or 0) + 1
+
+
+class RenewIn(BaseModel):
+    package: str = ""
+
+
+@router.post("/api/passes/{pass_id}/renew")
+def renew(pass_id: int, data: RenewIn, request: Request, db: Session = Depends(get_db)):
+    """Coach renews a trainee's package from the dashboard (counts as paid)."""
+
+    p = db.get(TrainingPass, pass_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Pass not found")
+    if data.package and data.package not in PACKAGE_SESSIONS:
+        raise HTTPException(status_code=400, detail="Unknown package")
+    _renew(p, data.package, approved=True)
+    db.commit()
+    db.refresh(p)
+    return _serialize(p, request)
+
+
 @router.post("/api/passes/{pass_id}/undo")
 def undo_last(pass_id: int, request: Request, db: Session = Depends(get_db)):
     """Give back the last used session (for a scan made by mistake)."""
@@ -375,7 +415,7 @@ def undo_last(pass_id: int, request: Request, db: Session = Depends(get_db)):
     p = db.get(TrainingPass, pass_id)
     if not p:
         raise HTTPException(status_code=404, detail="Pass not found")
-    if p.redemptions:
+    if p.current_redemptions:
         db.delete(p.redemptions[-1])
         db.commit()
         db.refresh(p)

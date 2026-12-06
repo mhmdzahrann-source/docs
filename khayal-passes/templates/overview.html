@@ -60,6 +60,18 @@
     <div class="modal-actions"><span></span><button class="btn btn-primary" id="add-save">Add</button></div>
   </div>
 </div>
+<div class="modal-overlay hidden" id="renew-modal">
+  <div class="modal">
+    <div class="modal-header"><h2>Renew <bdi id="renew-who"></bdi></h2><button class="btn-icon" id="renew-close">×</button></div>
+    <div class="field"><label for="renew-package">New package</label>
+      <select id="renew-package">
+        {% for key, label, sessions in packages %}<option value="{{ key }}">{{ label }} ({{ sessions }})</option>{% endfor %}
+      </select>
+    </div>
+    <p class="hint">Same QR code and link, sessions start again from zero. Counts as paid. Old visits stay in the history.</p>
+    <div class="modal-actions"><span></span><button class="btn btn-primary" id="renew-save">Renew</button></div>
+  </div>
+</div>
 {% endblock %}
 {% block scripts %}
 <script>window.TODAY = "{{ today }}";</script>
