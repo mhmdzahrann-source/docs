@@ -18,8 +18,20 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 app = FastAPI(title="Khayal trainee passes")
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-DASHBOARD_USERNAME = os.getenv("DASHBOARD_USERNAME", "admin")
-DASHBOARD_PASSWORD = os.getenv("DASHBOARD_PASSWORD", "")
+def _env(name: str, default: str = "") -> str:
+    """Read a setting whatever the letter case it was saved with in Railway
+    (e.g. Dashboard_password works as well as DASHBOARD_PASSWORD)."""
+
+    if name in os.environ:
+        return os.environ[name]
+    for key, value in os.environ.items():
+        if key.upper() == name:
+            return value
+    return default
+
+
+DASHBOARD_USERNAME = _env("DASHBOARD_USERNAME", "admin")
+DASHBOARD_PASSWORD = _env("DASHBOARD_PASSWORD")
 
 # Trainees sign up (/join) and open their own pass (/p/<secret code>) without a password.
 # Creating passes and scanning need the dashboard login.
