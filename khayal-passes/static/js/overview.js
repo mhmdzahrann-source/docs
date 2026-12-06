@@ -78,7 +78,7 @@ function render() {
         <td dir="ltr">${p.phone ? `<a href="https://wa.me/${p.phone.startsWith("0") ? "20" + p.phone.slice(1) : p.phone}" target="_blank" rel="noopener">${escapeHtml(p.phone)}</a>` : "—"}</td>
         <td>${escapeHtml(p.package_label || "—")}</td>
         <td>${p.used} / ${p.total_sessions}<div class="dots">${dots(p)}</div></td>
-        <td class="left-cell ${p.remaining === 0 ? "left-zero" : p.remaining === 1 ? "left-low" : ""}">${p.remaining}</td>
+        <td class="left-cell ${p.remaining === 0 ? "left-zero" : p.remaining === 1 ? "left-low" : ""}">${p.remaining}${p.remaining === 0 ? `<div><button class="btn btn-primary btn-sm" data-renew="${p.id}" data-name="${escapeHtml(p.name)}" data-package="${escapeHtml(p.package || "")}">↻ Renew</button></div>` : ""}</td>
         <td>${escapeHtml(p.last_visit || (p.prior_used ? "before app" : "—"))}</td>
         <td>${escapeHtml((p.created_at || "").slice(0, 10))}</td>
         <td><span class="badge ${cls}">${label}</span></td>

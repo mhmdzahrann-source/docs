@@ -13,6 +13,7 @@ Behind the dashboard login:
 
 import io
 import os
+import time
 import re
 import secrets
 from datetime import datetime
@@ -30,6 +31,8 @@ from models import PassRedemption, TrainingPass
 
 router = APIRouter()
 templates = Jinja2Templates(directory="templates")
+# Changes on every deploy so phones fetch the new CSS/JS instead of a cached copy.
+templates.env.globals["asset_v"] = os.getenv("RAILWAY_DEPLOYMENT_ID") or str(int(time.time()))
 
 DEFAULT_SESSIONS = 4
 

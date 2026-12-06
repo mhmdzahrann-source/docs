@@ -22,6 +22,6 @@
 <canvas id="scan-canvas" class="hidden"></canvas>
 {% endblock %}
 {% block scripts %}
-<script src="/static/js/vendor/jsQR.js"></script>
-<script src="/static/js/scan.js"></script>
+<script src="/static/js/vendor/jsQR.js?v={{ asset_v }}"></script>
+<script src="/static/js/scan.js?v={{ asset_v }}"></script>
 {% endblock %}
