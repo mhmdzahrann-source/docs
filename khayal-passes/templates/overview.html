@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<header class="page-header ov-header">
+  <h1>Trainees</h1>
+  <button class="btn btn-primary" id="ov-add">+ Add trainee</button>
+  <p class="subtitle">Everyone registered and how many sessions each one has left.</p>
+</header>
+
+<section class="stats" id="stats"></section>
+
+<div class="ov-tools">
+  <input type="text" id="ov-search" placeholder="Search name or phone…" />
+  <select id="ov-package">
+    <option value="">All packages</option>
+    {% for key, label, sessions in packages %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+  </select>
+  <select id="ov-status">
+    <option value="">All statuses</option>
+    <option value="active">Active</option>
+    <option value="low">1 session left</option>
+    <option value="waiting">Not paid yet</option>
+    <option value="expired">Finished</option>
+  </select>
+  <button class="btn btn-filter" id="ov-export">⬇️ Excel (CSV)</button>
+</div>
+
+<div class="ov-table-wrap">
+  <table class="ov-table">
+    <thead>
+      <tr>
+        <th data-sort="name">Name</th>
+        <th>Phone</th>
+        <th data-sort="package_label">Package</th>
+        <th data-sort="used">Taken</th>
+        <th data-sort="remaining">Left</th>
+        <th data-sort="last_visit">Last visit</th>
+        <th data-sort="created_at">Registered</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody id="ov-body"><tr><td colspan="9" class="empty-state">Loading…</td></tr></tbody>
+  </table>
+</div>
+<div class="modal-overlay hidden" id="add-modal">
+  <div class="modal">
+    <div class="modal-header"><h2>Add trainee</h2><button class="btn-icon" id="add-close">×</button></div>
+    <div class="field"><label for="add-name">Name</label><input type="text" id="add-name" /></div>
+    <div class="field"><label for="add-phone">Phone</label><input type="text" id="add-phone" dir="ltr" placeholder="01xxxxxxxxx" /></div>
+    <div class="field-row">
+      <div class="field"><label for="add-package">Package</label>
+        <select id="add-package">
+          {% for key, label, sessions in packages %}<option value="{{ key }}" data-sessions="{{ sessions }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field"><label for="add-taken">Already taken</label><select id="add-taken"></select></div>
+    </div>
+    <p class="hint">Added here = already paid, so the first scan counts straight away.</p>
+    <div class="modal-actions"><span></span><button class="btn btn-primary" id="add-save">Add</button></div>
+  </div>
+</div>
+<div class="modal-overlay hidden" id="renew-modal">
+  <div class="modal">
+    <div class="modal-header"><h2>Renew <bdi id="renew-who"></bdi></h2><button class="btn-icon" id="renew-close">×</button></div>
+    <div class="field"><label for="renew-package">New package</label>
+      <select id="renew-package">
+        {% for key, label, sessions in packages %}<option value="{{ key }}">{{ label }} ({{ sessions }})</option>{% endfor %}
+      </select>
+    </div>
+    <p class="hint">Same QR code and link, sessions start again from zero. Counts as paid. Old visits stay in the history.</p>
+    <div class="modal-actions"><span></span><button class="btn btn-primary" id="renew-save">Renew</button></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.TODAY = "{{ today }}";</script>
+<script src="/static/js/overview.js?v={{ asset_v }}"></script>
+{% endblock %}

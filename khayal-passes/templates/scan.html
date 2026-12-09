@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Scan QR{% endblock %}
+{% block content %}
+<header class="page-header">
+  <h1>Scan trainee QR</h1>
+  <p class="subtitle">Point the camera at the trainee's QR code. Each scan uses one session (max one per day).</p>
+</header>
+
+<div class="scan-video-wrap">
+  <video id="scan-video" playsinline muted></video>
+  <div class="scan-frame"></div>
+</div>
+<button class="btn btn-primary" id="scan-start" style="margin-top:12px">📷 Start camera</button>
+<p class="hint" id="scan-status"></p>
+
+<div id="scan-result" class="scan-result hidden"></div>
+
+<div class="scan-manual">
+  <input type="text" id="scan-manual" placeholder="No camera? Paste the pass link or code" />
+  <button class="btn btn-filter" id="scan-manual-go">Use</button>
+</div>
+<canvas id="scan-canvas" class="hidden"></canvas>
+{% endblock %}
+{% block scripts %}
+<script src="/static/js/vendor/jsQR.js?v={{ asset_v }}"></script>
+<script src="/static/js/scan.js?v={{ asset_v }}"></script>
+{% endblock %}

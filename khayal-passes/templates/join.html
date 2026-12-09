@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سجّل في خيال</title>
+  <link rel="stylesheet" href="/static/css/pass.css?v={{ asset_v }}" />
+</head>
+<body>
+  <main class="pass">
+    <div class="pass-brand">🐎 خيال · Khayal</div>
+    <h1>سجّل واستلم الـ QR بتاعك</h1>
+    <p class="muted">املا البيانات، وهيطلعلك كود توريه للكوتش كل مرة تيجي.</p>
+    {% if error %}<div class="form-error">{{ error }}</div>{% endif %}
+    <form method="post" action="/join" class="join-form">
+      <label>الاسم
+        <input name="name" required maxlength="128" value="{{ form.get('name', '') }}" autocomplete="name" />
+      </label>
+      <label>رقم الموبايل
+        <input name="phone" required inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" value="{{ form.get('phone', '') }}" autocomplete="tel" />
+      </label>
+      <label>الباكدج
+        <select name="package" required>
+          <option value="">اختار…</option>
+          {% for key, label, sessions in packages %}
+            <option value="{{ key }}" data-sessions="{{ sessions }}" {{ 'selected' if form.get('package') == key else '' }}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>خدت كام سيشن من الباكدج دي قبل كده؟
+        <select name="already_taken" id="already_taken" data-selected="{{ form.get('already_taken', 0) }}"></select>
+      </label>
+      <button type="submit">سجّل</button>
+    </form>
+    <p class="muted small">لو سجلت قبل كده، اكتب نفس الرقم وهيرجعك للـ QR بتاعك.</p>
+  </main>
+  <script>
+    // Options 0 … (sessions - 1) for the chosen package, e.g. 4 sessions → 0, 1, 2, 3.
+    const pkg = document.querySelector("select[name=package]");
+    const taken = document.getElementById("already_taken");
+    function fill() {
+      const opt = pkg.selectedOptions[0];
+      const total = Number((opt && opt.dataset.sessions) || 4);
+      const keep = Number(taken.value || taken.dataset.selected || 0);
+      taken.innerHTML = "";
+      for (let i = 0; i < total; i++) {
+        const o = document.createElement("option");
+        o.value = i;
+        o.textContent = i === 0 ? "لسه ما خدتش (جديد)" : `${i} — فاضلي ${total - i}`;
+        if (i === keep && keep < total) o.selected = true;
+        taken.appendChild(o);
+      }
+    }
+    pkg.addEventListener("change", fill);
+    fill();
+  </script>
+</body>
+</html>
